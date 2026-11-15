@@ -174,20 +174,14 @@ function getGooglePlayPublisher() {
 async function getUserPlan(userId) {
   const { data: profile, error } = await supabaseAdmin
     .from("profiles")
-    .select("plan, trial_ends_at, created_at")
+    .select("plan, trial_ends_at, created_at, plan_ends_at, plan_provider")
     .eq("id", userId)
     .maybeSingle();
   if (error) console.error("[Plan] profile lookup error:", error.message);
 
-  const { data: paidAccess } = await supabaseAdmin
-    .from("profiles")
-    .select("plan_ends_at, plan_provider")
-    .eq("id", userId)
-    .maybeSingle();
-
   const storedPlan = profile?.plan || "free";
-  const planEndsAt = paidAccess?.plan_ends_at || null;
-  const planProvider = paidAccess?.plan_provider || null;
+  const planEndsAt = profile?.plan_ends_at || null;
+  const planProvider = profile?.plan_provider || null;
   const lifetimeProvider = planProvider === "lifetime" || planProvider === "forever";
   const paidPlanActive = storedPlan === "pro" &&
     (lifetimeProvider || !planEndsAt || new Date(planEndsAt) > new Date());
@@ -220,28 +214,56 @@ async function getUserPlan(userId) {
 // free users get a per-day cap per kind ("tts" | "translate"). Returns true if
 // the request may proceed; otherwise it has already sent the 429. Fails open on
 // storage errors so a missing table can't take the feature down for everyone.
+// Pro/trial status for the per-request gates (API caps, deck quota). Only a
+// "pro" answer is remembered, for a minute: someone who just paid is never
+// held back by a stale "free", and a lapsed Pro keeps access a minute longer.
+const PRO_CACHE_MS = 60 * 1000;
+const proUntil = new Map();
+
+async function isProCached(userId) {
+  const now = Date.now();
+  if ((proUntil.get(userId) || 0) > now) return true;
+  const { effectivePlan } = await getUserPlan(userId);
+  if (effectivePlan !== "pro") return false;
+  if (proUntil.size > 5000) proUntil.clear();
+  proUntil.set(userId, now + PRO_CACHE_MS);
+  return true;
+}
+
 async function enforceFreeApiCap(req, res, kind, limit) {
   try {
     const userId = req.user.id;
-    const { effectivePlan } = await getUserPlan(userId);
-    // Pro/trial users are never limited, but their usage is recorded too.
-    const isPro = effectivePlan === "pro";
-
     const day = new Date().toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
-    const { data: row, error } = await supabaseAdmin
+    const readUsage = () => supabaseAdmin
       .from("api_usage")
       .select("count")
       .eq("user_id", userId)
       .eq("day", day)
       .eq("kind", kind)
       .maybeSingle();
+    // Counting never holds up the request: the user is waiting for audio or
+    // a translation, and the count only matters for the next request.
+    const writeUsage = (used) => supabaseAdmin
+      .from("api_usage")
+      .upsert({ user_id: userId, day, kind, count: used + 1 }, { onConflict: "user_id,day,kind" })
+      .then(({ error }) => { if (error) console.error(`[ApiCap] ${kind} increment error:`, error.message); });
+
+    // Pro/trial users are never limited, but their usage is recorded too.
+    if (await isProCached(userId)) {
+      readUsage()
+        .then(({ data: row }) => writeUsage(row?.count || 0))
+        .catch(e => console.error(`[ApiCap] ${kind} count error:`, e.message));
+      return true;
+    }
+
+    const { data: row, error } = await readUsage();
     if (error) {
       console.error(`[ApiCap] ${kind} lookup error:`, error.message);
       return true;
     }
 
     const used = row?.count || 0;
-    if (!isPro && used >= limit) {
+    if (used >= limit) {
       res.status(429).json({
         error: "You've reached today's free limit. Upgrade to Pro for unlimited use.",
         code: `${kind.toUpperCase()}_QUOTA_EXCEEDED`,
@@ -251,10 +273,7 @@ async function enforceFreeApiCap(req, res, kind, limit) {
       return false;
     }
 
-    const { error: incErr } = await supabaseAdmin
-      .from("api_usage")
-      .upsert({ user_id: userId, day, kind, count: used + 1 }, { onConflict: "user_id,day,kind" });
-    if (incErr) console.error(`[ApiCap] ${kind} increment error:`, incErr.message);
+    writeUsage(used).catch(e => console.error(`[ApiCap] ${kind} count error:`, e.message));
     return true;
   } catch (e) {
     console.error(`[ApiCap] ${kind} error:`, e.message);
@@ -297,15 +316,45 @@ function recordPlatform(userId, header) {
 }
 
 // Attaches req.user from a Bearer JWT; silently treats invalid tokens as guests.
+// Checking a token is a round trip to Supabase, and reading aloud or saving a
+// word makes several requests in a row, each waiting on it. A verified token
+// is trusted again for up to 2 minutes (never past its own expiry).
+const USER_CACHE_MS = 2 * 60 * 1000;
+const userByToken = new Map();
+
+function tokenExpiryMs(token) {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+    return payload.exp ? payload.exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
 async function extractUser(req, _res, next) {
   req.user = null;
   const auth = req.headers.authorization;
   if (auth?.startsWith("Bearer ")) {
-    try {
-      const { data } = await supabase.auth.getUser(auth.slice(7));
-      req.user = data?.user ?? null;
-    } catch {
-      // network hiccup — treat as guest
+    const token = auth.slice(7);
+    const now = Date.now();
+    const hit = userByToken.get(token);
+    if (hit && hit.until > now) {
+      req.user = hit.user;
+    } else {
+      try {
+        const { data } = await supabase.auth.getUser(token);
+        req.user = data?.user ?? null;
+        if (req.user) {
+          if (userByToken.size > 5000) {
+            for (const [t, v] of userByToken) if (v.until <= now) userByToken.delete(t);
+            if (userByToken.size > 5000) userByToken.clear();
+          }
+          const until = Math.min(now + USER_CACHE_MS, tokenExpiryMs(token) || now);
+          if (until > now) userByToken.set(token, { user: req.user, until });
+        }
+      } catch {
+        // network hiccup — treat as guest
+      }
     }
   }
   recordPlatform(req.user?.id, req.headers["x-client"]);
@@ -2134,8 +2183,7 @@ app.post("/api/check-save-text-quota", extractUser, requireUser, async (req, res
 app.post("/api/check-deck-quota", extractUser, requireUser, async (req, res) => {
   try {
     const userId = req.user.id;
-    const { effectivePlan } = await getUserPlan(userId);
-    if (effectivePlan === "pro") return res.json({ allowed: true });
+    if (await isProCached(userId)) return res.json({ allowed: true });
 
     const intent = req.body?.intent; // 'new-deck' | 'add-card' | undefined
 

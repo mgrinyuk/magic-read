@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
-import { UI_TEXT } from "./ui-text.js?v=20261105.1";
+import { UI_TEXT } from "./ui-text.js?v=20261115.1";
 import { getModeCopy } from "./mode-copy.js?v=20260618.2";
 import {
   assessPronunciation,
@@ -7,8 +7,8 @@ import {
   renderAssessment,
   collectFailedChunks,
   GREEN_THRESHOLD
-} from "./azure-pronunciation.js?v=20261105.1";
-import { detectPitch, analyseWord, toneVerdict, toneTemplate } from "./tone-pitch.js?v=20261105.1";
+} from "./azure-pronunciation.js?v=20261115.1";
+import { detectPitch, analyseWord, toneVerdict, toneTemplate } from "./tone-pitch.js?v=20261115.1";
 
 const SUPABASE_URL = "https://nudirmexwisvvcmskhtn.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_8rz-fBIcvrR4qSNuG4j_7w_c_nZ79cU";
@@ -5974,6 +5974,9 @@ async function rdPlayFrom(i) {
     R.idx = idx;
     rdUpdateDock();
     rdUpdateHighlight();
+    // Fetch the next sentence while this one is read, so it starts right
+    // away instead of after another round trip (two for Chinese).
+    rdPrefetchSentence(idx + 1);
     const clean = await prepareTTSInput(R.sentences[idx].text, R.lang);
     if (session !== R.playSession) return;
     await playGoogleTTS(clean, R.lang, () => {
@@ -5981,6 +5984,17 @@ async function rdPlayFrom(i) {
     });
   };
   playOne(i);
+}
+
+function rdPrefetchSentence(idx) {
+  const sentence = R.sentences[idx];
+  if (!sentence) return;
+  const lang = R.lang;
+  const rate = getTtsRate();
+  // Errors are left to the real play, which shows them.
+  prepareTTSInput(sentence.text, lang)
+    .then(clean => clean && fetchTtsUrl(clean, lang, rate))
+    .catch(() => {});
 }
 
 function rdTogglePlay() {
@@ -6885,48 +6899,68 @@ async function rdShowWordSheet(word, pinyin, sentence) {
   playGoogleTTS(word, R.lang, null, null).catch(console.error);
 
   // Real dictionary lookup (same endpoints as the reader word popup).
-  let translation = "";
-  let lookedPinyin = pinyin || "";
-  try {
-    const dictRes = await fetchWithAuth(`${API_BASE}/api/dictionary`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ word })
-    });
-    const dict = await dictRes.json();
-    if (dictRes.ok && dict.entries && dict.entries.length) {
-      translation = cleanDictDefinitions(dict.entries[0].definitions);
-      lookedPinyin = dict.entries[0].pinyin || lookedPinyin;
-    } else {
-      const trRes = await fetchWithAuth(`${API_BASE}/api/translate`, {
+  const sheetId = ++rdWordSheetSeq;
+  const lookup = (async () => {
+    let translation = "";
+    let lookedPinyin = pinyin || "";
+    try {
+      const dictRes = await fetchWithAuth(`${API_BASE}/api/dictionary`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sentence: word, sourceLang: R.lang, targetLang: targetLangSelect.value || "en" })
+        body: JSON.stringify({ word })
       });
-      const tr = await trRes.json();
-      translation = trRes.ok ? (tr.translation || "") : "";
-    }
-  } catch { translation = "Lookup failed."; }
-  if (py && lookedPinyin) py.textContent = lookedPinyin;
-  if (en) en.textContent = translation || "—";
+      const dict = await dictRes.json();
+      if (dictRes.ok && dict.entries && dict.entries.length) {
+        translation = cleanDictDefinitions(dict.entries[0].definitions);
+        lookedPinyin = dict.entries[0].pinyin || lookedPinyin;
+      } else {
+        const trRes = await fetchWithAuth(`${API_BASE}/api/translate`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sentence: word, sourceLang: R.lang, targetLang: targetLangSelect.value || "en" })
+        });
+        const tr = await trRes.json();
+        translation = trRes.ok ? (tr.translation || "") : "";
+      }
+    } catch { return { translation: "Lookup failed.", lookedPinyin, failed: true }; }
+    return { translation, lookedPinyin };
+  })();
 
-  // Save button → real flashcard save, into the deck picked under it.
+  // Save button works at once, even before the meaning arrives: it shows
+  // "Saved" straight away and the card is written when the lookup is done.
   rdRenderWordSaveBtn(word, false);
   rdRenderWordDeckSelect();
+  let saving = false;
   document.getElementById("rdWordSaveBtn").onclick = async () => {
+    if (saving) return;
+    saving = true;
     const deckId = document.getElementById("rdWordDeckSelect")?.value;
     if (deckId && flashcardDecks.some(d => String(d.id) === deckId)) currentDeckId = deckId;
+    const deck = getCurrentDeck();
+    rdRenderWordSaveBtn(word, true);
+    const { translation, lookedPinyin, failed } = await lookup;
     const saved = await addFlashcard({
       word,
       pinyin: lookedPinyin || "",
       sentence: sentence || "",
       sentencePinyin: "",
-      translation: translation || "",
+      translation: failed ? "" : translation,
       lang: R.lang
     });
-    rdRenderWordSaveBtn(word, true);
-    const deckName = getCurrentDeck()?.name;
-    showToast(saved ? (deckName ? `Saved to ${deckName}.` : "Saved to cards.") : "Already saved.", "success");
+    const inDeck = deck?.cards.some(c => c.word === word && c.sentence === (sentence || "") && c.lang === R.lang);
+    if (!saved && !inDeck) {
+      // Not saved (limit, offline…): put the button back so they can retry.
+      if (sheetId === rdWordSheetSeq) rdRenderWordSaveBtn(word, false);
+      saving = false;
+      return;
+    }
+    showToast(saved ? (deck?.name ? `Saved to ${deck.name}.` : "Saved to cards.") : "Already saved.", "success");
   };
+
+  const { translation, lookedPinyin } = await lookup;
+  if (sheetId !== rdWordSheetSeq) return; // another word was tapped meanwhile
+  if (py && lookedPinyin) py.textContent = lookedPinyin;
+  if (en) en.textContent = translation || "—";
 }
+let rdWordSheetSeq = 0;
 
 // Deck picker in the word sheet. Defaults to the deck in use; the last
 // option creates a new deck and selects it.
@@ -8284,9 +8318,20 @@ function mapToSpeechLang(lang) {
   return map[lang] || "en-US";
 }
 
-async function prepareTTSInput(text, lang) {
-  if (!text) return "";
+// Segmenting is a server call; remember results so the prefetch and the
+// play that follows, or a replay, don't ask twice.
+const ttsInputCache = new Map();
+function prepareTTSInput(text, lang) {
+  if (!text) return Promise.resolve("");
+  const key = `${lang}|${text}`;
+  if (!ttsInputCache.has(key)) {
+    if (ttsInputCache.size >= 200) ttsInputCache.delete(ttsInputCache.keys().next().value);
+    ttsInputCache.set(key, prepareTTSInputUncached(text, lang));
+  }
+  return ttsInputCache.get(key);
+}
 
+async function prepareTTSInputUncached(text, lang) {
   if (lang === "zh") {
     try {
       const response = await fetchWithAuth(`${API_BASE}/api/segment`, {
@@ -8414,6 +8459,54 @@ function highlightWordsSequentially(container, durationMs) {
   highlightNext();
 }
 
+// Audio for a text as a blob URL, from the cache or the server. A request
+// already on its way is shared, so a prefetch and the play that follows it
+// make one call between them.
+const ttsInflight = new Map();
+function fetchTtsUrl(text, lang, rate) {
+  const selectedVoice = getSelectedVoice(lang);
+  const cacheKey = `${text}|${lang}|${rate}|${selectedVoice || ""}`;
+  const cached = ttsCache.get(cacheKey);
+  if (cached) return Promise.resolve(cached.url);
+  if (ttsInflight.has(cacheKey)) return ttsInflight.get(cacheKey);
+
+  const request = (async () => {
+    const ttsBody = { text, sourceLang: lang, speakingRate: rate };
+    if (selectedVoice) ttsBody.voiceName = selectedVoice;
+
+    const response = await fetchWithAuth(`${API_BASE}/api/tts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(ttsBody)
+    });
+
+    if (response.status === 429) {
+      let body = null;
+      try { body = await response.json(); } catch { /* non-JSON body */ }
+      // Free-plan daily cap → upgrade modal; plain IP rate limit → toast.
+      if (body?.code) throw Object.assign(new Error("TTS_CAP"), { upgradeCode: body.code });
+      throw new Error("RATE_LIMIT");
+    }
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "TTS failed");
+
+    const blob = new Blob([base64ToArrayBuffer(data.audioBase64)], { type: "audio/mpeg" });
+
+    if (ttsCache.size >= 50) {
+      const oldestKey = ttsCache.keys().next().value;
+      const oldest = ttsCache.get(oldestKey);
+      if (oldest?.url) URL.revokeObjectURL(oldest.url);
+      ttsCache.delete(oldestKey);
+    }
+    const url = URL.createObjectURL(blob);
+    ttsCache.set(cacheKey, { url });
+    return url;
+  })().finally(() => ttsInflight.delete(cacheKey));
+
+  ttsInflight.set(cacheKey, request);
+  return request;
+}
+
 async function playGoogleTTS(text, langOverride = null, onEnd = null, sentenceEl = null) {
   if (!text) return;
 
@@ -8446,45 +8539,11 @@ async function playGoogleTTS(text, langOverride = null, onEnd = null, sentenceEl
   window.speechSynthesis?.cancel();
 
   try {
-    const selectedVoice = getSelectedVoice(effectiveLang);
-    const cacheKey = `${text}|${effectiveLang}|${effectiveRate}|${selectedVoice || ""}`;
-    let cached = ttsCache.get(cacheKey);
-
-    if (!cached) {
-      const ttsBody = { text, sourceLang: effectiveLang, speakingRate: effectiveRate };
-      if (selectedVoice) ttsBody.voiceName = selectedVoice;
-
-      const response = await fetchWithAuth(`${API_BASE}/api/tts`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(ttsBody)
-      });
-
-      if (response.status === 429) {
-        let body = null;
-        try { body = await response.json(); } catch { /* non-JSON body */ }
-        // Free-plan daily cap → upgrade modal; plain IP rate limit → toast.
-        if (body?.code) throw Object.assign(new Error("TTS_CAP"), { upgradeCode: body.code });
-        throw new Error("RATE_LIMIT");
-      }
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "TTS failed");
-
-      const blob = new Blob([base64ToArrayBuffer(data.audioBase64)], { type: "audio/mpeg" });
-
-      if (ttsCache.size >= 50) {
-        const oldestKey = ttsCache.keys().next().value;
-        const oldest = ttsCache.get(oldestKey);
-        if (oldest?.url) URL.revokeObjectURL(oldest.url);
-        ttsCache.delete(oldestKey);
-      }
-      cached = { url: URL.createObjectURL(blob) };
-      ttsCache.set(cacheKey, cached);
-    }
+    const url = await fetchTtsUrl(text, effectiveLang, effectiveRate);
 
     const el = ttsAudioEl;
     el.onended = null;
-    el.src = cached.url;
+    el.src = url;
     el.playbackRate = 1.0;
 
     currentAudio = el;
@@ -9169,9 +9228,12 @@ async function addFlashcard(cardData) {
   const deck = getCurrentDeck();
   if (!deck) return false;
 
+  // The stored session, not getUser(): that asks the auth server every time,
+  // and the insert below is checked against the token anyway.
   const {
-    data: { user }
-  } = await supabase.auth.getUser();
+    data: { session }
+  } = await supabase.auth.getSession();
+  const user = session?.user;
 
   if (!user) return false;
 
@@ -9184,9 +9246,13 @@ async function addFlashcard(cardData) {
 
   if (exists) return false;
 
-  // Gate: free users can have up to FREE_MAX_CARDS cards total.
-  const allowed = await checkDeckQuota("add-card", null, cardData.word);
-  if (!allowed) return false;
+  // Gate: free users can have up to FREE_MAX_CARDS cards total. Pro/trial
+  // accounts skip the round trip; the database trigger still enforces it.
+  const knownPro = userPlan.planLoaded && userPlan.effectivePlan === "pro";
+  if (!knownPro) {
+    const allowed = await checkDeckQuota("add-card", null, cardData.word);
+    if (!allowed) return false;
+  }
 
   const { data, error } = await supabase
     .from("flashcards")
