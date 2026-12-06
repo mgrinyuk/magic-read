@@ -3045,6 +3045,11 @@ body.is-logged-in.dashboard-active .top-ui-language {
   color: var(--text-muted);
 }
 
+.card-edit-modal { display: grid; gap: 12px; }
+.card-edit-field { display: grid; gap: 6px; color: var(--text-soft); font-size: 0.9rem; font-weight: 650; }
+.card-edit-field .auth-input { height: 46px; box-sizing: border-box; }
+.card-edit-field .import-modal-textarea { min-height: 120px; margin: 0; }
+
 .import-modal-textarea {
   min-height: 180px;
   margin-top: 0;

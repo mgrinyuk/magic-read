@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
-import { UI_TEXT } from "./ui-text.js?v=20261115.1";
+import { UI_TEXT } from "./ui-text.js?v=20261206.1";
 import { getModeCopy } from "./mode-copy.js?v=20260618.2";
 import {
   assessPronunciation,
@@ -1229,10 +1229,10 @@ function maybeShowFreePlanNotice() {
 // "What's new", once per device per release, for accounts that existed
 // before the release (new users get the tour instead). Bump WHATS_NEW_ID and
 // the whatsNew* texts for the next announcement.
-const WHATS_NEW_ID = "2026-10-scan";
+const WHATS_NEW_ID = "2026-12-card-import-edit";
 function maybeShowWhatsNew() {
   const created = userPlan.accountCreatedAt ? new Date(userPlan.accountCreatedAt) : null;
-  if (!created || !(created < new Date("2026-10-18T00:00:00Z"))) return;
+  if (!created || !(created < new Date("2026-12-06T00:00:00Z"))) return;
   const seenKey = `magicread_whats_new_${WHATS_NEW_ID}`;
   try {
     if (localStorage.getItem(seenKey)) return;
@@ -1246,14 +1246,9 @@ function maybeShowWhatsNew() {
   try { localStorage.setItem(seenKey, "1"); } catch {}
 
   const t = getT();
-  // Scanning needs the native plugin; the website has no button for it.
-  const canScan = !!window.Capacitor?.Plugins?.TextScanner;
   const items = [
-    canScan && ["sonic-i-camera", t.whatsNewScan],
-    ["sonic-i-mic", t.whatsNewReadSpeak],
-    ["sonic-i-cards", t.whatsNewDeck],
-    ["sonic-i-check", t.whatsNewPdf],
-  ].filter(Boolean);
+    ["sonic-i-cards", t.whatsNewCardImport || "Import terms with definitions and edit your cards."],
+  ];
 
   const overlay = document.createElement("div");
   overlay.className = "modal-overlay whats-new";
@@ -1269,7 +1264,7 @@ function maybeShowWhatsNew() {
       </ul>
       <div class="modal-actions">
         <button class="modal-cancel ghost-btn" type="button">${escapeHtml(t.planChangeOk)}</button>
-        <button class="modal-confirm primary-btn" type="button">${escapeHtml(t.whatsNewCta)}</button>
+        <button class="modal-confirm primary-btn" type="button">${escapeHtml(t.whatsNewCardsCta || "Open cards")}</button>
       </div>
     </div>`;
   document.body.appendChild(overlay);
@@ -1278,9 +1273,8 @@ function maybeShowWhatsNew() {
   overlay.querySelector(".modal-confirm").addEventListener("click", () => {
     overlay.remove();
     analyticsEvent("whats_new_tried", { id: WHATS_NEW_ID });
-    appMode = "reading";
-    rdSetupState.tab = "paste";
-    openReadSetup();
+    showScreen(screenFlashcards);
+    renderFlashcards();
   });
 }
 
@@ -9788,6 +9782,97 @@ function limitMeanings(text, max = 3) {
     .join("; ");
 }
 
+function parseFlashcardImport(input) {
+  const lines = String(input || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const hasDefinitions = lines.some(line => line.includes("\t"));
+  const cards = hasDefinitions
+    ? lines.map(line => {
+        const tab = line.indexOf("\t");
+        return tab < 0
+          ? { term: line, definition: "" }
+          : { term: line.slice(0, tab).trim(), definition: line.slice(tab + 1).trim() };
+      }).filter(card => card.term)
+    : String(input || "").split(/[\n,;]+/).map(term => ({ term: term.trim(), definition: "" })).filter(card => card.term);
+
+  const seen = new Set();
+  return cards.filter(card => {
+    const key = `${card.term.toLocaleLowerCase()}\u0000${card.definition.toLocaleLowerCase()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+async function editCurrentFlashcard() {
+  const card = getCurrentCards()[currentFlashcardIndex];
+  if (!card) return;
+  const t = getT();
+  const overlay = document.createElement("div");
+  overlay.className = "modal-overlay";
+  overlay.innerHTML = `
+    <div class="modal-box import-modal-box card-edit-modal" role="dialog" aria-modal="true" aria-labelledby="cardEditTitle">
+      <h3 id="cardEditTitle" class="import-modal-title">${escapeHtml(t.editCard || "Edit card")}</h3>
+      <label class="card-edit-field"><span>${escapeHtml(t.cardTerm || "Term")}</span><input class="auth-input card-edit-term" maxlength="300" /></label>
+      <label class="card-edit-field"><span>${escapeHtml(t.cardDefinition || "Definition")}</span><textarea class="import-modal-textarea card-edit-definition" maxlength="2000"></textarea></label>
+      ${card.lang === "zh" ? `<label class="card-edit-field"><span>${escapeHtml(t.cardPinyin || "Pinyin")}</span><input class="auth-input card-edit-pinyin" maxlength="300" /></label>` : ""}
+      <div class="modal-actions">
+        <button class="modal-cancel ghost-btn" type="button">${escapeHtml(t.cardCancel || "Cancel")}</button>
+        <button class="modal-confirm primary-btn" type="button">${escapeHtml(t.cardSave || "Save changes")}</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+
+  const termInput = overlay.querySelector(".card-edit-term");
+  const definitionInput = overlay.querySelector(".card-edit-definition");
+  const pinyinInput = overlay.querySelector(".card-edit-pinyin");
+  const saveButton = overlay.querySelector(".modal-confirm");
+  termInput.value = card.word || "";
+  definitionInput.value = card.translation || "";
+  if (pinyinInput) pinyinInput.value = card.pinyin || "";
+  termInput.focus();
+
+  overlay.querySelector(".modal-cancel").addEventListener("click", () => overlay.remove());
+  overlay.addEventListener("click", event => { if (event.target === overlay) overlay.remove(); });
+  saveButton.addEventListener("click", async () => {
+    const word = termInput.value.trim();
+    const translation = definitionInput.value.trim();
+    const pinyin = pinyinInput?.value.trim() ?? card.pinyin ?? "";
+    if (!word) {
+      showToast(t.cardTermRequired || "Enter a term.", "error");
+      termInput.focus();
+      return;
+    }
+
+    const duplicate = getCurrentCards().some(other => other !== card &&
+      other.word === word && other.sentence === card.sentence && other.lang === card.lang);
+    if (duplicate) {
+      showToast(t.cardDuplicate || "This term is already in the deck.", "error");
+      return;
+    }
+
+    saveButton.disabled = true;
+    const fields = { word, translation, pinyin };
+    let error;
+    try {
+      ({ error } = await supabase.from("flashcards").update(fields).eq("id", card.id));
+    } catch (requestError) {
+      error = requestError;
+    }
+    if (error) {
+      console.error("Update flashcard error:", error);
+      showToast(t.cardSaveError || "Couldn't save the card.", "error");
+      saveButton.disabled = false;
+      return;
+    }
+
+    Object.assign(card, fields);
+    flashcardFlipped = false;
+    await renderFlashcards();
+    overlay.remove();
+    showToast(t.cardSaved || "Card updated.", "success");
+  });
+}
+
 async function importWords() {
   if (isOnFreePlan()) { showUpgradePrompt("CARD_QUOTA_EXCEEDED"); return; }
   const t = getT();
@@ -9800,8 +9885,8 @@ async function importWords() {
   overlay.className = "modal-overlay";
   overlay.innerHTML = `
     <div class="modal-box import-modal-box">
-      <h3 class="import-modal-title">Import words</h3>
-      <p class="import-modal-hint">One word per line, or separated by commas or semicolons.</p>
+      <h3 class="import-modal-title">${escapeHtml(t.importWords || "Import words")}</h3>
+      <p class="import-modal-hint">${escapeHtml(t.importWordsHint || "One card per line: term, then a tab, then its definition. A term alone will be translated automatically.")}</p>
       <label class="import-deck">
         <span>${escapeHtml(t.importInto || "Import into")}</span>
         <select class="import-deck-select">
@@ -9810,11 +9895,11 @@ async function importWords() {
         </select>
       </label>
       <input class="import-deck-name auth-input" type="text" maxlength="60" placeholder="${escapeHtml(t.deckNamePlaceholder || "New deck name")}" ${flashcardDecks.length ? "hidden" : ""} />
-      <textarea class="import-modal-textarea" placeholder="图书馆&#10;学习&#10;天气&#10;朋友"></textarea>
+      <textarea class="import-modal-textarea" placeholder="图书馆&#9;library&#10;学习&#9;to study&#10;天气&#10;朋友"></textarea>
       <div class="import-progress" hidden></div>
       <div class="modal-actions">
-        <button class="modal-cancel ghost-btn">Cancel</button>
-        <button class="modal-confirm primary-btn">Import</button>
+        <button class="modal-cancel ghost-btn">${escapeHtml(t.cardCancel || "Cancel")}</button>
+        <button class="modal-confirm primary-btn">${escapeHtml(t.importWords || "Import")}</button>
       </div>
     </div>
   `;
@@ -9837,13 +9922,9 @@ async function importWords() {
   overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.remove(); });
 
   confirmBtn.addEventListener("click", async () => {
-    const words = textarea.value
-      .split(/[\n,;]+/)
-      .map(w => w.trim())
-      .filter(Boolean)
-      .filter((w, i, arr) => arr.indexOf(w) === i);
+    const cardsToImport = parseFlashcardImport(textarea.value);
 
-    if (!words.length) {
+    if (!cardsToImport.length) {
       showToast("Please enter at least one word.", "error");
       return;
     }
@@ -9873,12 +9954,12 @@ async function importWords() {
     let skipped = 0;
     let failed = 0;
 
-    for (let i = 0; i < words.length; i++) {
-      const word = words[i];
-      progressEl.textContent = `Importing ${i + 1} of ${words.length}…`;
+    for (let i = 0; i < cardsToImport.length; i++) {
+      const { term: word, definition } = cardsToImport[i];
+      progressEl.textContent = `Importing ${i + 1} of ${cardsToImport.length}…`;
 
       try {
-        let translation = "";
+        let translation = definition;
         let pinyin = "";
 
         if (isZh) {
@@ -9891,7 +9972,7 @@ async function importWords() {
             const dictData = await dictRes.json();
             if (dictRes.ok && dictData.entries?.length) {
               const entry = dictData.entries[0];
-              translation = cleanDictDefinitions(entry.definitions);
+              if (!translation) translation = cleanDictDefinitions(entry.definitions);
               pinyin = entry.pinyin || "";
             }
           } catch {
@@ -10031,6 +10112,7 @@ document.getElementById("flashcardCard")?.addEventListener("click", flipFlashcar
 document.getElementById("flashcardNextBtn")?.addEventListener("click", goToNextFlashcard);
 document.getElementById("flashcardPrevBtn")?.addEventListener("click", goToPrevFlashcard);
 document.getElementById("flashcardDeleteBtn")?.addEventListener("click", deleteCurrentFlashcard);
+document.getElementById("flashcardEditBtn")?.addEventListener("click", editCurrentFlashcard);
 
 document.getElementById("fcFullscreenBtn")?.addEventListener("click", enterFcFocus);
 document.getElementById("fcCollapseBtn")?.addEventListener("click", exitFcFocus);
