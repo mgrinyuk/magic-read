@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
-import { UI_TEXT } from "./ui-text.js?v=20261206.1";
+import { UI_TEXT } from "./ui-text.js?v=20261206.2";
 import { getModeCopy } from "./mode-copy.js?v=20260618.2";
 import {
   assessPronunciation,
@@ -1229,7 +1229,7 @@ function maybeShowFreePlanNotice() {
 // "What's new", once per device per release, for accounts that existed
 // before the release (new users get the tour instead). Bump WHATS_NEW_ID and
 // the whatsNew* texts for the next announcement.
-const WHATS_NEW_ID = "2026-12-card-import-edit";
+const WHATS_NEW_ID = "2026-12-card-import-edit-v2";
 function maybeShowWhatsNew() {
   const created = userPlan.accountCreatedAt ? new Date(userPlan.accountCreatedAt) : null;
   if (!created || !(created < new Date("2026-12-06T00:00:00Z"))) return;
@@ -1246,30 +1246,40 @@ function maybeShowWhatsNew() {
   try { localStorage.setItem(seenKey, "1"); } catch {}
 
   const t = getT();
-  const items = [
-    ["sonic-i-cards", t.whatsNewCardImport || "Import terms with definitions and edit your cards."],
-  ];
-
   const overlay = document.createElement("div");
   overlay.className = "modal-overlay whats-new";
   overlay.innerHTML = `
-    <div class="modal-box report-box" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle">
-      <h3 id="whatsNewTitle" class="report-title">${escapeHtml(t.whatsNewTitle)}</h3>
-      <ul class="whats-new-list">
-        ${items.map(([icon, text]) => `
-          <li>
-            <span class="whats-new-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#${icon}"/></svg></span>
-            <span>${escapeHtml(text)}</span>
-          </li>`).join("")}
-      </ul>
-      <div class="modal-actions">
-        <button class="modal-cancel ghost-btn" type="button">${escapeHtml(t.planChangeOk)}</button>
-        <button class="modal-confirm primary-btn" type="button">${escapeHtml(t.whatsNewCardsCta || "Open cards")}</button>
+    <div class="modal-box whats-new-dialog" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle" aria-describedby="whatsNewIntro">
+      <div class="whats-new-art" aria-hidden="true">
+        <span class="whats-new-orbit whats-new-orbit-a"></span>
+        <span class="whats-new-orbit whats-new-orbit-b"></span>
+        <div class="whats-new-sample whats-new-sample-back"><small>${escapeHtml(t.whatsNewTermLabel || "TERM")}</small><b>你好</b></div>
+        <div class="whats-new-sample whats-new-sample-front"><small>${escapeHtml(t.whatsNewMeaningLabel || "MEANING")}</small><b>hello</b></div>
+        <span class="whats-new-badge">${escapeHtml(t.whatsNewCardsBadge || "NEW IN CARDS")}</span>
+      </div>
+      <div class="whats-new-copy">
+        <p class="whats-new-kicker">${escapeHtml(t.whatsNewTitle)}</p>
+        <h2 id="whatsNewTitle">${escapeHtml(t.whatsNewCardsTitle || "Cards, made more flexible")}</h2>
+        <p id="whatsNewIntro" class="whats-new-intro">${escapeHtml(t.whatsNewCardsIntro || "Bring in a list or fine-tune a card whenever you need.")}</p>
+        <div class="whats-new-features">
+          <div class="whats-new-feature">
+            <span class="whats-new-feature-mark">01</span>
+            <div><strong>${escapeHtml(t.whatsNewImportTitle || "Import terms and definitions")}</strong><p>${escapeHtml(t.whatsNewImportBody || "Paste pairs from Quizlet, separated by a tab.")}</p></div>
+          </div>
+          <div class="whats-new-feature">
+            <span class="whats-new-feature-mark whats-new-feature-mark-alt">02</span>
+            <div><strong>${escapeHtml(t.whatsNewEditTitle || "Edit any card")}</strong><p>${escapeHtml(t.whatsNewEditBody || "Update the term, meaning, or Chinese pinyin.")}</p></div>
+          </div>
+        </div>
+        <button class="modal-confirm primary-btn whats-new-cta" type="button">${escapeHtml(t.whatsNewCardsCta || "Open cards")}</button>
+        <button class="modal-cancel whats-new-later" type="button">${escapeHtml(t.whatsNewLater || "Maybe later")}</button>
       </div>
     </div>`;
   document.body.appendChild(overlay);
   analyticsEvent("whats_new_shown", { id: WHATS_NEW_ID });
-  overlay.querySelector(".modal-cancel").addEventListener("click", () => overlay.remove());
+  const closeWhatsNew = () => overlay.remove();
+  overlay.querySelector(".modal-cancel").addEventListener("click", closeWhatsNew);
+  overlay.addEventListener("click", event => { if (event.target === overlay) closeWhatsNew(); });
   overlay.querySelector(".modal-confirm").addEventListener("click", () => {
     overlay.remove();
     analyticsEvent("whats_new_tried", { id: WHATS_NEW_ID });

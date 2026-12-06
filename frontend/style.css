@@ -7893,13 +7893,93 @@ body.reader-active .rd-toolbar { top: calc(64px + env(safe-area-inset-top)); }
    longer words onto two. */
 .rd-word-hz { white-space: nowrap; }
 
-/* "What's new" card: same dialog as the free-plan notice, icon per item. */
-.whats-new-list { display: grid; gap: 14px; margin: 6px 0 8px; padding: 0; list-style: none; }
-.whats-new-list li { display: flex; align-items: flex-start; gap: 12px; font-size: 14.5px; line-height: 1.45; color: var(--text); }
-.whats-new-ico {
-  flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
-  background: rgba(229,38,126,.10); color: var(--primary);
+/* Release announcement: a compact, feature-specific card instead of a generic dialog. */
+.modal-overlay.whats-new {
+  padding: 18px;
+  background: rgba(24, 17, 31, .48);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
 }
+.whats-new-dialog {
+  width: min(100%, 490px);
+  max-width: 490px;
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid rgba(255,255,255,.75);
+  border-radius: 28px;
+  box-sizing: border-box;
+  box-shadow: 0 28px 90px rgba(27, 16, 39, .25);
+  animation: whatsNewIn .24s cubic-bezier(.2,.8,.2,1) both;
+}
+.whats-new-art {
+  position: relative;
+  height: 158px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  background: linear-gradient(125deg, #ffe8f2 0%, #f1eaff 54%, #e4f7ff 100%);
+}
+.whats-new-orbit {
+  position: absolute;
+  display: block;
+  border: 1px solid rgba(255,255,255,.78);
+  border-radius: 50%;
+}
+.whats-new-orbit-a { width: 225px; height: 225px; top: -128px; left: -56px; }
+.whats-new-orbit-b { width: 270px; height: 270px; right: -112px; bottom: -180px; }
+.whats-new-sample {
+  position: absolute;
+  width: 174px;
+  height: 92px;
+  box-sizing: border-box;
+  padding: 13px 15px;
+  border: 1px solid rgba(255,255,255,.9);
+  border-radius: 16px;
+  background: rgba(255,255,255,.94);
+  box-shadow: 0 12px 30px rgba(79, 45, 93, .12);
+}
+.whats-new-sample small { display: block; margin-bottom: 7px; color: #888197; font-size: 9px; font-weight: 800; letter-spacing: .12em; }
+.whats-new-sample b { display: block; color: #282333; font-size: 22px; line-height: 1.1; }
+.whats-new-sample-back { transform: translate(-34px, -7px) rotate(-8deg); }
+.whats-new-sample-front { transform: translate(35px, 12px) rotate(7deg); }
+.whats-new-sample-front b { font-size: 19px; }
+.whats-new-badge {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  padding: 7px 10px;
+  border: 1px solid rgba(255,255,255,.72);
+  border-radius: 999px;
+  background: rgba(255,255,255,.72);
+  color: #a32a68;
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: .08em;
+  backdrop-filter: blur(8px);
+}
+.whats-new-copy { padding: 22px 18px 8px; }
+.whats-new-kicker { margin: 0 0 7px !important; color: var(--primary) !important; font-size: 11px !important; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
+.whats-new-copy h2 { margin: 0; color: var(--text); font-size: clamp(22px, 5vw, 27px); font-weight: 800; letter-spacing: -.035em; line-height: 1.15; }
+.whats-new-intro { margin: 8px 0 18px !important; color: var(--text-dim) !important; font-size: 14px !important; line-height: 1.5; }
+.whats-new-features { display: grid; gap: 9px; margin-bottom: 19px; }
+.whats-new-feature { display: flex; align-items: flex-start; gap: 11px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface-soft); }
+.whats-new-feature-mark { flex: none; display: grid; place-items: center; width: 29px; height: 29px; border-radius: 10px; background: rgba(229,38,126,.11); color: var(--primary); font-size: 10px; font-weight: 850; }
+.whats-new-feature-mark-alt { background: rgba(107,83,194,.11); color: #7659c8; }
+.whats-new-feature strong { display: block; margin: 1px 0 3px; color: var(--text); font-size: 13.5px; line-height: 1.3; }
+.whats-new-feature p { margin: 0 !important; color: var(--text-dim) !important; font-size: 12px !important; line-height: 1.4; }
+.whats-new-cta { width: 100%; min-height: 48px; border-radius: 15px; background: linear-gradient(100deg, var(--primary), var(--primary-soft)); box-shadow: 0 9px 22px rgba(229,38,126,.2); }
+.whats-new-cta:hover { background: var(--primary); box-shadow: 0 12px 26px rgba(229,38,126,.25); }
+.whats-new-later { display: block; margin: 9px auto 0; padding: 7px 12px; border: 0; background: transparent; color: var(--text-dim); font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.whats-new-later:hover { color: var(--text); }
+@keyframes whatsNewIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (max-width: 480px) {
+  .whats-new-dialog { padding: 10px; border-radius: 24px; }
+  .whats-new-art { height: 142px; border-radius: 17px; }
+  .whats-new-copy { padding: 19px 10px 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .whats-new-dialog { animation: none; } }
 
 /* In-app message card (admin-written): keep the author's line breaks. */
 .app-message-body { white-space: pre-line; }
