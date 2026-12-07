@@ -700,9 +700,6 @@ const imageSearchLimiter = rateLimit({
 
 app.get("/api/image-search", imageSearchLimiter, extractUser, requireUser, async (req, res) => {
   try {
-    if (!PEXELS_API_KEY) {
-      return res.status(503).json({ error: "Picture search isn't configured.", code: "NOT_CONFIGURED" });
-    }
     if ((await getUserPlan(req.user.id)).effectivePlan !== "pro") {
       return res.status(403).json({ error: "Card pictures are a Pro feature.", code: "PRO_FEATURE" });
     }
@@ -710,28 +707,54 @@ app.get("/api/image-search", imageSearchLimiter, extractUser, requireUser, async
     const query = String(req.query.q || "").trim().slice(0, 100);
     if (!query) return res.status(400).json({ error: "Search term is required" });
 
-    const url = "https://api.pexels.com/v1/search?per_page=12&orientation=square&query=" +
-      encodeURIComponent(query);
-    const response = await fetch(url, { headers: { Authorization: PEXELS_API_KEY } });
+    const source = req.query.source === "illustrations" ? "openverse" : "pexels";
+    if (source === "pexels" && !PEXELS_API_KEY) {
+      return res.status(503).json({ error: "Photo search isn't configured.", code: "NOT_CONFIGURED" });
+    }
+
+    const url = source === "openverse"
+      ? "https://api.openverse.org/v1/images/?q=" + encodeURIComponent(query) +
+        "&page_size=12&category=illustration&license_type=commercial&filter_dead=true&mature=false"
+      : "https://api.pexels.com/v1/search?per_page=12&orientation=square&query=" + encodeURIComponent(query);
+    const response = await fetch(url, source === "pexels"
+      ? { headers: { Authorization: PEXELS_API_KEY } }
+      : { headers: { "User-Agent": "MagicRead/1.0 (https://magicread.app)" } });
 
     if (!response.ok) {
-      console.error("[ImageSearch] Pexels responded", response.status);
+      console.error(`[ImageSearch] ${source} responded`, response.status);
       return res.status(502).json({ error: "Picture search is unavailable right now." });
     }
 
     const data = await response.json();
-    // Hand back only what the card needs, so a change in their payload can't
-    // reach the client and the attribution always travels with the picture.
-    res.json({
-      photos: (data.photos || []).map((p) => ({
-        id: p.id,
-        thumb: p.src?.medium || p.src?.small || "",
-        full: p.src?.large || p.src?.medium || "",
-        alt: p.alt || query,
-        credit: p.photographer || "",
-        creditUrl: p.photographer_url || ""
-      }))
-    });
+    // Keep provider payloads private to the server and return only card fields.
+    const photos = source === "openverse"
+      ? (data.results || []).map((p) => ({
+          id: p.id,
+          thumb: p.thumbnail || p.url || "",
+          full: p.url || p.thumbnail || "",
+          alt: p.title || query,
+          credit: JSON.stringify({
+            provider: "Openverse",
+            creator: p.creator || "",
+            creatorUrl: p.creator_url || "",
+            license: p.license === "pdm"
+              ? "Public Domain Mark"
+              : p.license === "cc0"
+                ? "CC0"
+                : `CC ${String(p.license || "").toUpperCase()}${p.license_version ? ` ${p.license_version}` : ""}`,
+            licenseUrl: p.license_url || "",
+            sourceUrl: p.foreign_landing_url || p.url || ""
+          })
+        }))
+      : (data.photos || []).map((p) => ({
+          id: p.id,
+          thumb: p.src?.medium || p.src?.small || "",
+          full: p.src?.large || p.src?.medium || "",
+          alt: p.alt || query,
+          credit: p.photographer || "",
+          creditUrl: p.photographer_url || ""
+        }));
+    res.json({ photos });
   } catch (e) {
     console.error("[ImageSearch] error:", e.message);
     res.status(500).json({ error: "Picture search failed." });

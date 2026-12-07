@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
-import { UI_TEXT } from "./ui-text.js?v=20261206.2";
+import { UI_TEXT } from "./ui-text.js?v=20261207.3";
 import { getModeCopy } from "./mode-copy.js?v=20260618.2";
 import {
   assessPronunciation,
@@ -9339,10 +9339,51 @@ function cleanTranslation(str = "") {
 
 /* -----------------------------
    CARD PICTURES
-   Photos are searched on Pexels through our backend (which holds the key) and
-   stored on the card as a URL. Nothing is uploaded, so there is no bucket to
-   manage and no user-supplied imagery travelling into shared decks.
+   Pexels photos and Openverse illustrations are referenced by URL. Nothing is
+   uploaded to Magic Read, and attribution is saved with each selected image.
    ----------------------------- */
+
+let cardPictureSource = "photos";
+
+function safePictureLink(container, label, href) {
+  if (!href) {
+    container.appendChild(document.createTextNode(label));
+    return;
+  }
+  try {
+    const url = new URL(href);
+    if (url.protocol !== "https:") throw new Error("Unsafe attribution URL");
+    const link = document.createElement("a");
+    link.href = url.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = label;
+    container.appendChild(link);
+  } catch {
+    container.appendChild(document.createTextNode(label));
+  }
+}
+
+function renderPictureCredit(container, rawCredit) {
+  container.replaceChildren();
+  if (!rawCredit) return;
+
+  let credit;
+  try { credit = JSON.parse(rawCredit); } catch { credit = null; }
+  if (credit?.provider === "Openverse") {
+    safePictureLink(container, credit.creator || "Creator", credit.creatorUrl);
+    container.appendChild(document.createTextNode(" · "));
+    safePictureLink(container, credit.license || "License", credit.licenseUrl);
+    container.appendChild(document.createTextNode(" · "));
+    safePictureLink(container, "Openverse", "https://openverse.org/");
+    if (credit.sourceUrl) {
+      container.appendChild(document.createTextNode(" · "));
+      safePictureLink(container, getT().pictureSource || "Source", credit.sourceUrl);
+    }
+    return;
+  }
+  container.textContent = rawCredit ? `${getT().photoBy || "Photo"}: ${rawCredit} / Pexels` : "";
+}
 
 function renderCardPicture(card) {
   const wrap = document.getElementById("flashcardImageWrap");
@@ -9360,9 +9401,10 @@ function renderCardPicture(card) {
   }
   img.src = url;
   img.alt = card.imageAlt || card.translation || "";
-  if (credit) {
-    credit.textContent = card.imageCredit ? `Photo: ${card.imageCredit} / Pexels` : "";
-  }
+  let isIllustration = false;
+  try { isIllustration = JSON.parse(card.imageCredit || "{}").provider === "Openverse"; } catch {}
+  img.classList.toggle("is-illustration", isIllustration);
+  if (credit) renderPictureCredit(credit, card.imageCredit);
 }
 
 function setPicStatus(message) {
@@ -9384,6 +9426,12 @@ function openPicturePicker() {
   // The card's own word is usually not searchable as a photo — "图书馆" finds
   // nothing useful — so seed the box with the translation instead.
   if (query) query.value = cleanTranslation(card.translation) || card.word || "";
+  cardPictureSource = "photos";
+  document.querySelectorAll("[data-pic-source]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.picSource === cardPictureSource);
+  });
+  const providerNote = document.getElementById("fcPicProviderNote");
+  if (providerNote) providerNote.hidden = true;
   document.getElementById("fcPicResults").innerHTML = "";
   setPicStatus("");
   renderCardPicture(card);
@@ -9398,7 +9446,7 @@ function closePicturePicker() {
   document.getElementById("fcPicSheet")?.classList.remove("open");
 }
 
-async function searchCardPictures(term) {
+async function searchCardPictures(term, source = cardPictureSource) {
   const results = document.getElementById("fcPicResults");
   if (!results) return;
   const query = String(term || "").trim();
@@ -9408,8 +9456,9 @@ async function searchCardPictures(term) {
   setPicStatus(getT().searching || "Searching…");
 
   try {
-    const res = await fetchWithAuth(`${API_BASE}/api/image-search?q=${encodeURIComponent(query)}`);
+    const res = await fetchWithAuth(`${API_BASE}/api/image-search?q=${encodeURIComponent(query)}&source=${encodeURIComponent(source)}`);
     const data = await res.json().catch(() => ({}));
+    if (source !== cardPictureSource) return;
 
     if (res.status === 403) {
       setPicStatus(data.error || "Card pictures are a Pro feature.");
@@ -9429,7 +9478,7 @@ async function searchCardPictures(term) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "fc-pic-choice";
-      btn.title = photo.credit ? `Photo: ${photo.credit} / Pexels` : "Pexels";
+      btn.title = source === "illustrations" ? "Openverse illustration" : (photo.credit ? `Photo: ${photo.credit} / Pexels` : "Pexels");
       const img = document.createElement("img");
       img.src = photo.thumb;
       img.alt = photo.alt || query;
@@ -9905,6 +9954,10 @@ async function importWords() {
         </select>
       </label>
       <input class="import-deck-name auth-input" type="text" maxlength="60" placeholder="${escapeHtml(t.deckNamePlaceholder || "New deck name")}" ${flashcardDecks.length ? "hidden" : ""} />
+      <div class="import-tab-helper">
+        <span>${escapeHtml(t.importTabTip || "Press Tab between the term and definition.")}</span>
+        <button class="import-insert-tab" type="button">${escapeHtml(t.importInsertTab || "Insert tab")}</button>
+      </div>
       <textarea class="import-modal-textarea" placeholder="图书馆&#9;library&#10;学习&#9;to study&#10;天气&#10;朋友"></textarea>
       <div class="import-progress" hidden></div>
       <div class="modal-actions">
@@ -9916,6 +9969,7 @@ async function importWords() {
   document.body.appendChild(overlay);
 
   const textarea = overlay.querySelector(".import-modal-textarea");
+  const insertTabBtn = overlay.querySelector(".import-insert-tab");
   const deckSelect = overlay.querySelector(".import-deck-select");
   const deckName = overlay.querySelector(".import-deck-name");
   deckSelect.addEventListener("change", () => {
@@ -9927,6 +9981,19 @@ async function importWords() {
   const cancelBtn = overlay.querySelector(".modal-cancel");
 
   textarea.focus();
+
+  const insertTabAtCursor = () => {
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    textarea.setRangeText("\t", start, end, "end");
+    textarea.focus();
+  };
+  textarea.addEventListener("keydown", event => {
+    if (event.key !== "Tab" || event.shiftKey) return;
+    event.preventDefault();
+    insertTabAtCursor();
+  });
+  insertTabBtn.addEventListener("click", insertTabAtCursor);
 
   cancelBtn.addEventListener("click", () => overlay.remove());
   overlay.addEventListener("click", (e) => { if (e.target === overlay) overlay.remove(); });
@@ -9958,6 +10025,7 @@ async function importWords() {
     confirmBtn.disabled = true;
     cancelBtn.disabled = true;
     textarea.disabled = true;
+    insertTabBtn.disabled = true;
     progressEl.hidden = false;
 
     let imported = 0;
@@ -10140,6 +10208,18 @@ document.addEventListener("keydown", (e) => {
 document.getElementById("flashcardPictureBtn")?.addEventListener("click", openPicturePicker);
 document.getElementById("fcPicScrim")?.addEventListener("click", closePicturePicker);
 document.getElementById("fcPicRemoveBtn")?.addEventListener("click", removeCardPicture);
+document.querySelectorAll("[data-pic-source]").forEach((button) => {
+  button.addEventListener("click", () => {
+    cardPictureSource = button.dataset.picSource === "illustrations" ? "illustrations" : "photos";
+    document.querySelectorAll("[data-pic-source]").forEach((item) => {
+      item.classList.toggle("active", item === button);
+    });
+    const note = document.getElementById("fcPicProviderNote");
+    if (note) note.hidden = cardPictureSource !== "illustrations";
+    document.getElementById("fcPicResults").replaceChildren();
+    setPicStatus("");
+  });
+});
 document.getElementById("fcPicForm")?.addEventListener("submit", (e) => {
   e.preventDefault();
   searchCardPictures(document.getElementById("fcPicQuery")?.value);

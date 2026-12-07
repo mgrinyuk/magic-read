@@ -63,7 +63,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261206.2" />
+  <link rel="stylesheet" href="style.css?v=20261207.3" />
   <!-- Native shell: cover the landing with the intro splash from the first
        paint. The Capacitor bridge script is injected before page scripts,
        so window.Capacitor is already defined inside the native apps. -->
@@ -1017,17 +1017,21 @@
             </div><!-- /#fcBrowsePanel -->
           </div>
 
-          <!-- Picture picker. Photos come from Pexels and are referenced by URL,
-               so nothing is uploaded and there is no user imagery to moderate. -->
+          <!-- Card pictures are referenced by URL; no image files are uploaded. -->
           <div class="rd-scrim" id="fcPicScrim"></div>
           <div class="rd-sheet" id="fcPicSheet">
             <div class="rd-grab"></div>
             <div class="rd-sheet-title" data-i18n="addPicture">Add picture</div>
-            <div class="rd-sheet-sub" data-i18n="addPictureHint">Pick a photo to help you remember this word.</div>
+            <div class="rd-sheet-sub" data-i18n="addPictureHint">Pick a photo or illustration to help you remember this word.</div>
+            <div class="fc-pic-sources" role="group" aria-label="Picture source">
+              <button class="fc-pic-source active" type="button" data-pic-source="photos" data-i18n="picturePhotos">Photos</button>
+              <button class="fc-pic-source" type="button" data-pic-source="illustrations" data-i18n="pictureIllustrations">Illustrations</button>
+            </div>
             <form id="fcPicForm" class="fc-pic-form">
               <input id="fcPicQuery" class="fc-pic-input" type="search" autocomplete="off" />
               <button class="primary-btn fc-pic-search-btn" type="submit" data-i18n="search">Search</button>
             </form>
+            <div class="fc-pic-provider-note" id="fcPicProviderNote" data-i18n="openverseNotice" hidden>Illustrations search by Openverse. Check each item's license and attribution.</div>
             <div id="fcPicStatus" class="fc-pic-status" hidden></div>
             <div id="fcPicResults" class="fc-pic-results"></div>
             <button id="fcPicRemoveBtn" class="flashcard-delete-btn fc-pic-remove" type="button" hidden data-i18n="removePicture">Remove picture</button>
@@ -1598,7 +1602,7 @@
     <div id="voicePickerList" class="voice-picker-list"></div>
   </div>
 
-  <script type="module" src="app.js?v=20261206.2"></script>
+  <script type="module" src="app.js?v=20261207.3"></script>
 
   <footer class="footer">
     <div>
