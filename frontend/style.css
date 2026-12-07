@@ -41,6 +41,11 @@
 }
 
 :root[data-theme="yellow"] {
+  --bg: #f1dfaa;
+  --shell: #fff7dd;
+  --surface: #fffcf2;
+  --surface-2: #faedc6;
+  --border: #deca91;
   --primary: #946A00;
   --primary-soft: #B98913;
   --primary-rgb: 148, 106, 0;
@@ -48,6 +53,11 @@
 }
 
 :root[data-theme="lilac"] {
+  --bg: #dfd5ed;
+  --shell: #f6effc;
+  --surface: #fcf9ff;
+  --surface-2: #ede3f6;
+  --border: #d7c6e8;
   --primary: #7752A8;
   --primary-soft: #9876C4;
   --primary-rgb: 119, 82, 168;
@@ -55,6 +65,11 @@
 }
 
 :root[data-theme="dark-gray"] {
+  --bg: #49515d;
+  --shell: #dce0e5;
+  --surface: #f6f7f8;
+  --surface-2: #e5e8ec;
+  --border: #b8bfc8;
   --primary: #4B5563;
   --primary-soft: #687386;
   --primary-rgb: 75, 85, 99;
@@ -62,6 +77,11 @@
 }
 
 :root[data-theme="blue"] {
+  --bg: #c6e3f2;
+  --shell: #edf8ff;
+  --surface: #f8fcff;
+  --surface-2: #ddf0fa;
+  --border: #bedbea;
   --primary: #2463B9;
   --primary-soft: #4F83D0;
   --primary-rgb: 36, 99, 185;
@@ -69,6 +89,11 @@
 }
 
 :root[data-theme="green"] {
+  --bg: #cddfce;
+  --shell: #eff8ef;
+  --surface: #f9fdf8;
+  --surface-2: #e1efdf;
+  --border: #bed5bf;
   --primary: #217A46;
   --primary-soft: #39975F;
   --primary-rgb: 33, 122, 70;
@@ -270,7 +295,7 @@ h1 {
 
 .theme-picker {
   margin: 0 0 10px;
-  padding: 2px 2px 12px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -287,7 +312,7 @@ h1 {
   gap: 4px;
 }
 
-.profile-dropdown .theme-choice {
+.theme-picker .theme-choice {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -304,8 +329,8 @@ h1 {
   text-align: left;
 }
 
-.profile-dropdown .theme-choice:hover,
-.profile-dropdown .theme-choice[aria-pressed="true"] {
+.theme-picker .theme-choice:hover,
+.theme-picker .theme-choice[aria-pressed="true"] {
   border-color: var(--border);
   background: var(--surface-soft);
   color: var(--text);
@@ -840,7 +865,7 @@ body.auth-active > .footer {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: #F4F5F9;
+  background: var(--shell);
   opacity: 1;
   transition: opacity 0.4s ease;
 }
