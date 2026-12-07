@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
-import { UI_TEXT } from "./ui-text.js?v=20261207.3";
+import { UI_TEXT } from "./ui-text.js?v=20261207.5";
 import { getModeCopy } from "./mode-copy.js?v=20260618.2";
 import {
   assessPronunciation,
@@ -818,6 +818,23 @@ function applyLocalization(lang = "en") {
   updateSlowLabels();
 }
 
+const COLOR_THEME_STORAGE_KEY = "magicread_color_theme";
+const COLOR_THEMES = new Set(["pink", "yellow", "lilac", "dark-gray", "blue", "green"]);
+
+function applyColorTheme(theme, persist = false) {
+  const selectedTheme = COLOR_THEMES.has(theme) ? theme : "pink";
+  document.documentElement.dataset.theme = selectedTheme;
+  document.querySelectorAll("[data-theme-choice]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.themeChoice === selectedTheme));
+  });
+  if (persist) localStorage.setItem(COLOR_THEME_STORAGE_KEY, selectedTheme);
+}
+
+applyColorTheme(localStorage.getItem(COLOR_THEME_STORAGE_KEY) || "pink");
+document.querySelectorAll("[data-theme-choice]").forEach((button) => {
+  button.addEventListener("click", () => applyColorTheme(button.dataset.themeChoice, true));
+});
+
 function detectUserLanguage() {
   const supported = ["en", "ru", "zh", "tr", "de", "es", "fr", "ja"];
   for (const pref of (navigator.languages || [navigator.language || "en"])) {
@@ -1229,7 +1246,7 @@ function maybeShowFreePlanNotice() {
 // "What's new", once per device per release, for accounts that existed
 // before the release (new users get the tour instead). Bump WHATS_NEW_ID and
 // the whatsNew* texts for the next announcement.
-const WHATS_NEW_ID = "2026-12-card-import-edit-v2";
+const WHATS_NEW_ID = "2026-12-card-customization-v1";
 function maybeShowWhatsNew() {
   const created = userPlan.accountCreatedAt ? new Date(userPlan.accountCreatedAt) : null;
   if (!created || !(created < new Date("2026-12-06T00:00:00Z"))) return;
@@ -1255,12 +1272,12 @@ function maybeShowWhatsNew() {
         <span class="whats-new-orbit whats-new-orbit-b"></span>
         <div class="whats-new-sample whats-new-sample-back"><small>${escapeHtml(t.whatsNewTermLabel || "TERM")}</small><b>你好</b></div>
         <div class="whats-new-sample whats-new-sample-front"><small>${escapeHtml(t.whatsNewMeaningLabel || "MEANING")}</small><b>hello</b></div>
-        <span class="whats-new-badge">${escapeHtml(t.whatsNewCardsBadge || "NEW IN CARDS")}</span>
+        <span class="whats-new-badge">${escapeHtml(t.whatsNewCardsBadge || "NEW IN MAGIC READ")}</span>
       </div>
       <div class="whats-new-copy">
         <p class="whats-new-kicker">${escapeHtml(t.whatsNewTitle)}</p>
-        <h2 id="whatsNewTitle">${escapeHtml(t.whatsNewCardsTitle || "Cards, made more flexible")}</h2>
-        <p id="whatsNewIntro" class="whats-new-intro">${escapeHtml(t.whatsNewCardsIntro || "Bring in a list or fine-tune a card whenever you need.")}</p>
+        <h2 id="whatsNewTitle">${escapeHtml(t.whatsNewCardsTitle || "Make Magic Read yours")}</h2>
+        <p id="whatsNewIntro" class="whats-new-intro">${escapeHtml(t.whatsNewCardsIntro || "Import and edit cards, choose an accent color, and add illustrations to help you remember.")}</p>
         <div class="whats-new-features">
           <div class="whats-new-feature">
             <span class="whats-new-feature-mark">01</span>
@@ -1269,6 +1286,14 @@ function maybeShowWhatsNew() {
           <div class="whats-new-feature">
             <span class="whats-new-feature-mark whats-new-feature-mark-alt">02</span>
             <div><strong>${escapeHtml(t.whatsNewEditTitle || "Edit any card")}</strong><p>${escapeHtml(t.whatsNewEditBody || "Update the term, meaning, or Chinese pinyin.")}</p></div>
+          </div>
+          <div class="whats-new-feature">
+            <span class="whats-new-feature-mark">03</span>
+            <div><strong>${escapeHtml(t.whatsNewThemeTitle || "Choose a color theme")}</strong><p>${escapeHtml(t.whatsNewThemeBody || "Pick pink, yellow, lilac, dark gray, blue, or green from your profile menu.")}</p></div>
+          </div>
+          <div class="whats-new-feature">
+            <span class="whats-new-feature-mark whats-new-feature-mark-alt">04</span>
+            <div><strong>${escapeHtml(t.whatsNewPictureTitle || "Add illustrations to cards")}</strong><p>${escapeHtml(t.whatsNewPictureBody || "Search Openverse illustrations alongside Pexels photos. Images stay on their original hosts.")}</p></div>
           </div>
         </div>
         <button class="modal-confirm primary-btn whats-new-cta" type="button">${escapeHtml(t.whatsNewCardsCta || "Open cards")}</button>
