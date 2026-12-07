@@ -1,9 +1,10 @@
 :root {
   /* ── Sonic palette ─────────────────────────── */
-  --bg:           #E5E7EE;
-  --shell:        #F4F5F9;
+  --bg:           #FFF5F8;
+  --shell:        #FFFFFF;
   --surface:      #FFFFFF;
   --surface-2:    #F1F2F8;
+  --accent:       #E5267E;
   --primary:      #E5267E;
   --primary-soft: #FF4D9D;
   --primary-rgb:  229, 38, 126;
@@ -41,63 +42,43 @@
 }
 
 :root[data-theme="yellow"] {
-  --bg: #f1dfaa;
-  --shell: #fff7dd;
-  --surface: #fffcf2;
-  --surface-2: #faedc6;
-  --border: #deca91;
+  --bg: #FFFBEB;
+  --accent: #FFD43B;
   --primary: #946A00;
   --primary-soft: #B98913;
   --primary-rgb: 148, 106, 0;
-  --shadow-pop: 0 12px 40px rgba(var(--primary-rgb), 0.18);
 }
 
 :root[data-theme="lilac"] {
-  --bg: #dfd5ed;
-  --shell: #f6effc;
-  --surface: #fcf9ff;
-  --surface-2: #ede3f6;
-  --border: #d7c6e8;
+  --bg: #F7F4FF;
+  --accent: #B197FC;
   --primary: #7752A8;
   --primary-soft: #9876C4;
   --primary-rgb: 119, 82, 168;
-  --shadow-pop: 0 12px 40px rgba(var(--primary-rgb), 0.18);
 }
 
 :root[data-theme="dark-gray"] {
-  --bg: #49515d;
-  --shell: #dce0e5;
-  --surface: #f6f7f8;
-  --surface-2: #e5e8ec;
-  --border: #b8bfc8;
+  --bg: #23262C;
+  --accent: #B8C2D0;
   --primary: #4B5563;
   --primary-soft: #687386;
   --primary-rgb: 75, 85, 99;
-  --shadow-pop: 0 12px 40px rgba(var(--primary-rgb), 0.18);
 }
 
 :root[data-theme="blue"] {
-  --bg: #c6e3f2;
-  --shell: #edf8ff;
-  --surface: #f8fcff;
-  --surface-2: #ddf0fa;
-  --border: #bedbea;
+  --bg: #F1F9FF;
+  --accent: #74C0FC;
   --primary: #2463B9;
   --primary-soft: #4F83D0;
   --primary-rgb: 36, 99, 185;
-  --shadow-pop: 0 12px 40px rgba(var(--primary-rgb), 0.18);
 }
 
 :root[data-theme="green"] {
-  --bg: #cddfce;
-  --shell: #eff8ef;
-  --surface: #f9fdf8;
-  --surface-2: #e1efdf;
-  --border: #bed5bf;
+  --bg: #F1FAF5;
+  --accent: #63C99B;
   --primary: #217A46;
   --primary-soft: #39975F;
   --primary-rgb: 33, 122, 70;
-  --shadow-pop: 0 12px 40px rgba(var(--primary-rgb), 0.18);
 }
 
 * {
@@ -193,7 +174,7 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: rgba(244, 245, 249, 0.92);
+  background: var(--shell);
   border-bottom: 1px solid var(--border);
 }
 
@@ -329,11 +310,18 @@ h1 {
   text-align: left;
 }
 
-.theme-picker .theme-choice:hover,
+.theme-picker .theme-choice:hover { background: var(--surface-soft); }
+
 .theme-picker .theme-choice[aria-pressed="true"] {
-  border-color: var(--border);
-  background: var(--surface-soft);
+  border-color: var(--accent);
+  background: var(--surface);
   color: var(--text);
+}
+
+.theme-picker .theme-choice[aria-pressed="true"]::after {
+  content: "✓";
+  margin-left: auto;
+  color: var(--primary);
 }
 
 .theme-dot {
@@ -345,11 +333,11 @@ h1 {
 }
 
 .theme-dot-pink { background: #E5267E; }
-.theme-dot-yellow { background: #F5B400; }
-.theme-dot-lilac { background: #9B78C8; }
-.theme-dot-gray { background: #4B5563; }
-.theme-dot-blue { background: #3B82D0; }
-.theme-dot-green { background: #268B50; }
+.theme-dot-yellow { background: #FFD43B; }
+.theme-dot-lilac { background: #B197FC; }
+.theme-dot-gray { background: #B8C2D0; }
+.theme-dot-blue { background: #74C0FC; }
+.theme-dot-green { background: #63C99B; }
 
 /* --- Plan badges & upgrade UI --- */
 .pro-badge,
@@ -3865,7 +3853,7 @@ body.is-logged-in.dashboard-active .top-ui-language {
   align-items: center;
   padding: 10px 8px max(12px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
-  background: rgba(244, 245, 249, 0.92);
+  background: var(--shell);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
@@ -4396,10 +4384,10 @@ body.is-logged-in.dashboard-active .top-ui-language {
   width: 54px;
   height: 54px;
   border-radius: 50%;
-  background: linear-gradient(95deg, var(--primary), var(--primary-soft));
+  background: var(--accent);
   display: grid;
   place-items: center;
-  color: #fff;
+  color: var(--text);
   font-weight: 800;
   font-size: 18px;
   flex: none;
