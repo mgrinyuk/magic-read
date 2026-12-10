@@ -8794,8 +8794,9 @@ async function startFlashcardSpeakingPractice() {
   const card = cards[currentFlashcardIndex];
   if (!card) return;
 
-  const cardLang = card.lang || sourceLangSelect.value;
-  const expected = card.word || "";
+  const cardLang = await sideLanguage(card, "term") || await askVoice(card, "term");
+  if (!cardLang || card !== getCurrentCards()[currentFlashcardIndex]) return;
+  const expected = spokenSideText(card.word || "", cardLang);
   const speechLang = mapToSpeechLang(cardLang);
   const resultEl = document.getElementById("flashcardSpeakingResult");
 
@@ -9550,6 +9551,98 @@ async function removeCardPicture() {
   closePicturePicker();
 }
 
+const sideNames = new Map([
+  ["zh", "中文"], ["ru", "Русский"], ["tr", "Türkçe"], ["en", "English"],
+  ["de", "Deutsch"], ["es", "Español"], ["fr", "Français"], ["ja", "日本語"]
+]);
+
+function sideText(card, side) {
+  return (side === "term" ? card.word : cleanTranslation(card.translation)) || "";
+}
+
+function sideKey(card, side) {
+  return JSON.stringify(["flashcard.voice", card.id, side, sideText(card, side)]);
+}
+
+function pinyinNote(text) {
+  return /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü]|[a-zü][1-5]\b/i.test(text)
+    && /^[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ1-5\s;,.'’-]+$/i.test(text);
+}
+
+function spokenSideText(text, lang) {
+  if (lang !== "zh") return text;
+  return text.replace(/\s*[（(]([^()（）]+)[）)]/gu, (all, note) =>
+    pinyinNote(note.normalize("NFC")) ? "" : all).trim();
+}
+
+async function sideLanguage(card, side) {
+  const saved = localStorage.getItem(sideKey(card, side));
+  if (sideNames.has(saved)) return saved;
+  const text = sideText(card, side).normalize("NFC");
+  if (/\p{Script=Cyrillic}/u.test(text) && !/\p{Script=Han}/u.test(text)) return "ru";
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return "ja";
+  if (/\p{Script=Han}/u.test(text) && spokenSideText(text, "zh") !== text.trim()) return "zh";
+  if (window.LanguageDetector && text.length >= 5) {
+    try {
+      if (await LanguageDetector.availability() === "available") {
+        const detector = await LanguageDetector.create();
+        try {
+          const [result] = await detector.detect(text);
+          const code = result?.detectedLanguage.split("-")[0];
+          if (result?.confidence >= 0.9 && sideNames.has(code)) return code;
+        } finally { detector.destroy(); }
+      }
+    } catch { /* Manual choice is available on every device. */ }
+  }
+  return "";
+}
+
+function languageSelect(value) {
+  const select = document.createElement("select");
+  select.append(new Option("Auto", ""));
+  for (const [code, name] of sideNames) select.append(new Option(name, code));
+  select.value = value || "";
+  return select;
+}
+
+function askVoice(card, side) {
+  return new Promise(resolve => {
+    const dialog = document.createElement("dialog");
+    const label = document.createElement("label");
+    label.textContent = "🌐 " + sideText(card, side) + " ";
+    const select = languageSelect("");
+    select.options[0].disabled = true;
+    label.append(select);
+    const cancel = document.createElement("button");
+    cancel.textContent = getT().cardCancel || "Cancel";
+    cancel.onclick = () => dialog.close();
+    select.onchange = () => dialog.close(select.value);
+    dialog.onclose = () => {
+      const code = dialog.returnValue;
+      if (sideNames.has(code)) localStorage.setItem(sideKey(card, side), code);
+      dialog.remove();
+      resolve(code);
+    };
+    dialog.append(label, cancel);
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+let sidePlaybackSequence = 0;
+async function playCardSide(card, side, interactive = true) {
+  const sequence = ++sidePlaybackSequence;
+  const text = sideText(card, side);
+  if (!text) return;
+  let lang = await sideLanguage(card, side);
+  if (!lang && interactive && sequence === sidePlaybackSequence) lang = await askVoice(card, side);
+  if (lang && sequence === sidePlaybackSequence) await playGoogleTTS(spokenSideText(text, lang), lang);
+}
+
+function visibleSide() {
+  return flashcardFlipped ? "definition" : "term";
+}
+
 async function renderFlashcards() {
   const cards = getCurrentCards();
   const deck = getCurrentDeck();
@@ -9634,8 +9727,19 @@ async function renderFlashcards() {
   }
   renderCardPicture(card);
 
-  flashcardFlipped = false;
-  cardEl.classList.remove("is-flipped");
+  const chooser = document.getElementById("flashcardFirstSide");
+  const mode = localStorage.getItem("flashcard.firstSide") || "term";
+  chooser.value = mode;
+  chooser.hidden = fcMode !== "browse";
+  chooser.onchange = () => {
+    localStorage.setItem("flashcard.firstSide", chooser.value);
+    stopAllTTS();
+    renderFlashcards();
+  };
+  flashcardFlipped = fcMode === "browse" && (mode === "definition" ||
+    (mode === "both" && currentFlashcardIndex % 2 === 1));
+  if (wordBackEl) wordBackEl.hidden = fcMode === "browse";
+  cardEl.classList.toggle("is-flipped", flashcardFlipped);
 
   // ── Speaking mode UI ─────────────────────────────
   const speakBtn      = document.getElementById("flashcardSpeakBtn");
@@ -9690,6 +9794,8 @@ function flipFlashcard() {
 
   if (!cardEl || !cards.length) return;
 
+  ++sidePlaybackSequence;
+  stopAllTTS();
   flashcardFlipped = !flashcardFlipped;
   cardEl.classList.toggle("is-flipped", flashcardFlipped);
 }
@@ -9702,7 +9808,7 @@ function speakCurrentFlashcard() {
   if (flashcardSpeakingMode === "hard" && !flashcardSpeakingUnlocked) return;
   unlockAudioForMobile();
   stopAllTTS();
-  playGoogleTTS(card.word, card.lang || null, null, null).catch(console.error);
+  playCardSide(card, visibleSide(), false).catch(console.error);
 }
 
 function goToNextFlashcard() {
@@ -9910,6 +10016,15 @@ async function editCurrentFlashcard() {
   const definitionInput = overlay.querySelector(".card-edit-definition");
   const pinyinInput = overlay.querySelector(".card-edit-pinyin");
   const saveButton = overlay.querySelector(".modal-confirm");
+  const voiceFields = ["term", "definition"].map((side, index) => {
+    const field = (index ? definitionInput : termInput).closest("label");
+    const label = document.createElement("label");
+    label.textContent = "🌐 " + (index ? (t.cardDefinition || "Definition") : (t.cardTerm || "Term")) + " ";
+    const select = languageSelect(localStorage.getItem(sideKey(card, side)));
+    label.append(select);
+    field.after(label);
+    return { side, select };
+  });
   termInput.value = card.word || "";
   definitionInput.value = card.translation || "";
   if (pinyinInput) pinyinInput.value = card.pinyin || "";
@@ -9950,6 +10065,10 @@ async function editCurrentFlashcard() {
     }
 
     Object.assign(card, fields);
+    for (const { side, select } of voiceFields) {
+      if (select.value) localStorage.setItem(sideKey(card, side), select.value);
+      else localStorage.removeItem(sideKey(card, side));
+    }
     flashcardFlipped = false;
     await renderFlashcards();
     overlay.remove();
@@ -10579,13 +10698,8 @@ document.getElementById("flashcardPlayWordBtn")?.addEventListener("click", async
   if (!cards.length) return;
 
   const card = cards[currentFlashcardIndex];
-  const word = card?.word;
-  const lang = card?.lang;
-
-  if (word) {
-    stopAllTTS();
-    await playGoogleTTS(word, lang);
-  }
+  stopAllTTS();
+  await playCardSide(card, visibleSide());
 });
 
 /* -----------------------------
@@ -11348,14 +11462,14 @@ function renderReview() {
 
   document.getElementById("rvPlayBtn")?.addEventListener("click", () => {
     unlockAudioForMobile();
-    playGoogleTTS(card.word, card.lang || null, null, null).catch(console.error);
+    playCardSide(card, "term").catch(console.error);
   });
   // Say each word once when its card comes up (not again on Show answer).
   if (rv.spokenIdx !== rv.idx) {
     rv.spokenIdx = rv.idx;
     unlockAudioForMobile();
     stopAllTTS();
-    playGoogleTTS(card.word, card.lang || null, null, null).catch(console.error);
+    playCardSide(card, "term", false).catch(console.error);
   }
   document.getElementById("rvShowBtn")?.addEventListener("click", () => { rv.revealed = true; renderReview(); });
   // Later: stop here. Graded words are already saved; the rest stay due.

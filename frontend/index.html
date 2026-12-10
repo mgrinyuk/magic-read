@@ -997,6 +997,11 @@
                  stay put while the card flips and never crowd its content. -->
             <div class="fc-actions">
               <div class="fc-audio-row">
+                <select id="flashcardFirstSide" aria-label="First side">
+                  <option value="term" data-i18n="cardTerm">Term</option>
+                  <option value="definition" data-i18n="cardDefinition">Definition</option>
+                  <option value="both">Term ↔ Definition</option>
+                </select>
                 <button id="flashcardPlayWordBtn" class="flashcard-play-btn" type="button">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#sonic-i-vol"/></svg>
                   <span data-i18n="play">Play</span>
@@ -1614,7 +1619,7 @@
     <div id="voicePickerList" class="voice-picker-list"></div>
   </div>
 
-  <script type="module" src="app.js?v=20261207.7"></script>
+  <script type="module" src="app.js?v=20261208.cards1"></script>
 
   <footer class="footer">
     <div>
