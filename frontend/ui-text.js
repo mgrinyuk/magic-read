@@ -1,5 +1,9 @@
 export const UI_TEXT = {
   en: {
+    cardFirstSide: "What to show first?",
+    cardBoth: "Both",
+    cardVoiceLanguage: "Audio language",
+
     getStarted: "Get Started",
     logout: "Log out",
 
@@ -632,6 +636,10 @@ export const UI_TEXT = {
   },
 
   ru: {
+    cardFirstSide: "Что показывать первым?",
+    cardBoth: "Оба",
+    cardVoiceLanguage: "Язык озвучки",
+
     getStarted: "Начать",
     logout: "Выйти",
 
@@ -1242,6 +1250,10 @@ export const UI_TEXT = {
   },
 
   zh: {
+    cardFirstSide: "先显示哪一面？",
+    cardBoth: "两者",
+    cardVoiceLanguage: "朗读语言",
+
     getStarted: "开始",
     logout: "退出",
 
@@ -1803,6 +1815,10 @@ export const UI_TEXT = {
   },
 
   tr: {
+    cardFirstSide: "Önce hangi taraf gösterilsin?",
+    cardBoth: "Her ikisi",
+    cardVoiceLanguage: "Seslendirme dili",
+
     getStarted: "Başla",
     logout: "Çıkış yap",
 
@@ -2364,6 +2380,10 @@ export const UI_TEXT = {
   },
 
   de: {
+    cardFirstSide: "Welche Seite zuerst?",
+    cardBoth: "Beide",
+    cardVoiceLanguage: "Audiosprache",
+
 getStarted: "Loslegen",
 logout: "Abmelden",
 
@@ -2931,6 +2951,10 @@ pinyinError: "Pinyin konnte nicht geladen werden."
 },
 
 es: {
+    cardFirstSide: "¿Qué mostrar primero?",
+    cardBoth: "Ambos",
+    cardVoiceLanguage: "Idioma del audio",
+
 getStarted: "Comenzar",
 logout: "Cerrar sesión",
 
@@ -3498,6 +3522,10 @@ pinyinError: "No se pudo cargar el pinyin."
 },
 
 fr: {
+    cardFirstSide: "Quel côté afficher en premier ?",
+    cardBoth: "Les deux",
+    cardVoiceLanguage: "Langue audio",
+
 getStarted: "Commencer",
 logout: "Se déconnecter",
 
@@ -4065,6 +4093,10 @@ pinyinError: "Impossible de charger le pinyin."
 },
 
 ja: {
+    cardFirstSide: "最初に表示する面",
+    cardBoth: "両方",
+    cardVoiceLanguage: "読み上げ言語",
+
 getStarted: "始める",
 logout: "ログアウト",
 

@@ -1,5 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
-import { UI_TEXT } from "./ui-text.js?v=20261207.7";
+import { UI_TEXT } from "./ui-text.js?v=20261210.cards2";
 import { getModeCopy } from "./mode-copy.js?v=20260618.2";
 import {
   assessPronunciation,
@@ -9609,7 +9609,7 @@ function askVoice(card, side) {
   return new Promise(resolve => {
     const dialog = document.createElement("dialog");
     const label = document.createElement("label");
-    label.textContent = "🌐 " + sideText(card, side) + " ";
+    label.textContent = (getT().cardVoiceLanguage || "Choose the audio language") + " — " + sideText(card, side) + " ";
     const select = languageSelect("");
     select.options[0].disabled = true;
     label.append(select);
@@ -9730,7 +9730,7 @@ async function renderFlashcards() {
   const chooser = document.getElementById("flashcardFirstSide");
   const mode = localStorage.getItem("flashcard.firstSide") || "term";
   chooser.value = mode;
-  chooser.hidden = fcMode !== "browse";
+  document.getElementById("cardOrderLabel").hidden = fcMode !== "browse";
   chooser.onchange = () => {
     localStorage.setItem("flashcard.firstSide", chooser.value);
     stopAllTTS();
@@ -9798,6 +9798,10 @@ function flipFlashcard() {
   stopAllTTS();
   flashcardFlipped = !flashcardFlipped;
   cardEl.classList.toggle("is-flipped", flashcardFlipped);
+  if (fcMode === "browse") {
+    unlockAudioForMobile();
+    playCardSide(cards[currentFlashcardIndex], visibleSide(), false).catch(console.error);
+  }
 }
 
 // Say the card's word when the learner moves to it. Not when the word is the
@@ -10019,7 +10023,7 @@ async function editCurrentFlashcard() {
   const voiceFields = ["term", "definition"].map((side, index) => {
     const field = (index ? definitionInput : termInput).closest("label");
     const label = document.createElement("label");
-    label.textContent = "🌐 " + (index ? (t.cardDefinition || "Definition") : (t.cardTerm || "Term")) + " ";
+    label.textContent = (t.cardVoiceLanguage || "Audio language") + " — " + (index ? (t.cardDefinition || "Definition") : (t.cardTerm || "Term")) + " ";
     const select = languageSelect(localStorage.getItem(sideKey(card, side)));
     label.append(select);
     field.after(label);
@@ -10371,7 +10375,7 @@ document.getElementById("fcPicForm")?.addEventListener("submit", (e) => {
 
 document.addEventListener("keydown", (e) => {
   if (!screenFlashcards?.classList.contains("active")) return;
-  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (e.target.closest("input, textarea, select, button, dialog, [contenteditable=true]")) return;
   if (e.key === "ArrowLeft") { e.preventDefault(); goToPrevFlashcard(); }
   if (e.key === "ArrowRight") { e.preventDefault(); goToNextFlashcard(); }
   if (e.key === " " || e.key === "Enter") { e.preventDefault(); flipFlashcard(); }
@@ -11435,21 +11439,29 @@ function renderReview() {
   }
 
   const { card, deck } = rv.queue[rv.idx];
+  const order = localStorage.getItem("flashcard.firstSide") || "term";
+  const definitionFirst = order === "definition" || (order === "both" && rv.idx % 2 === 1);
+  const side = definitionFirst !== rv.revealed ? "definition" : "term";
   const hints = ["again", "good", "easy"].map(g => {
     const next = srsNext(card, g);
     return { g, label: t[`review${g[0].toUpperCase()}${g.slice(1)}`], when: g === "again" ? t.reviewAgainHint : formatReviewGap(next.interval) };
   });
   stage.innerHTML = `
+    <label><span>${escapeHtml(t.cardFirstSide || "What to show first?")}</span>
+      <select id="rvFirstSide">
+        <option value="term">${escapeHtml(t.cardTerm || "Term")}</option>
+        <option value="definition">${escapeHtml(t.cardDefinition || "Definition")}</option>
+        <option value="both">${escapeHtml(t.cardBoth || "Both")}</option>
+      </select></label>
     <div class="rv-card${rv.revealed ? " revealed" : ""}">
       <div class="rv-deck">${escapeHtml(deck.name)}</div>
-      <div class="rv-word zh">${escapeHtml(card.word || "")}</div>
+      <div class="rv-word zh">${escapeHtml(sideText(card, side))}</div>
+      ${side === "term" && card.pinyin ? `<div class="rv-pinyin">${escapeHtml(card.pinyin)}</div>` : ""}
       <button class="rd-iconbtn rv-play" id="rvPlayBtn" type="button" aria-label="Listen">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#sonic-i-vol"/></svg>
       </button>
       ${rv.revealed ? `
         <div class="rv-answer">
-          ${card.pinyin ? `<div class="rv-pinyin">${escapeHtml(card.pinyin)}</div>` : ""}
-          <div class="rv-translation">${escapeHtml(cleanTranslation(card.translation || "") || "—")}</div>
           ${card.sentence ? `<div class="rv-sentence zh">${escapeHtml(card.sentence)}</div>` : ""}
         </div>` : ""}
     </div>
@@ -11460,18 +11472,26 @@ function renderReview() {
       : `<button class="primary-btn rv-show" id="rvShowBtn" type="button">${escapeHtml(t.reviewShowAnswer)}</button>`}
     <button class="rv-later" id="rvLaterBtn" type="button">${escapeHtml(t.reviewLater)}</button>`;
 
+  const orderSelect = document.getElementById("rvFirstSide");
+  orderSelect.value = order;
+  orderSelect.onchange = () => {
+    localStorage.setItem("flashcard.firstSide", orderSelect.value);
+    rv.revealed = false;
+    rv.spokenIdx = null;
+    renderReview();
+  };
   document.getElementById("rvPlayBtn")?.addEventListener("click", () => {
     unlockAudioForMobile();
-    playCardSide(card, "term").catch(console.error);
+    playCardSide(card, side).catch(console.error);
   });
   // Say each word once when its card comes up (not again on Show answer).
   if (rv.spokenIdx !== rv.idx) {
     rv.spokenIdx = rv.idx;
     unlockAudioForMobile();
     stopAllTTS();
-    playCardSide(card, "term", false).catch(console.error);
+    playCardSide(card, side, false).catch(console.error);
   }
-  document.getElementById("rvShowBtn")?.addEventListener("click", () => { rv.revealed = true; renderReview(); });
+  document.getElementById("rvShowBtn")?.addEventListener("click", () => { rv.revealed = true; rv.spokenIdx = null; renderReview(); });
   // Later: stop here. Graded words are already saved; the rest stay due.
   document.getElementById("rvLaterBtn")?.addEventListener("click", () => {
     analyticsEvent("review_later", { reviewed: rv.reviewed, total: rv.total });
