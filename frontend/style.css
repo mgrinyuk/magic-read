@@ -8371,3 +8371,42 @@ body.fc-focus #fcFullscreenBtn { visibility: hidden; }
 .import-deck-select { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--surface); color: var(--text); font-family: inherit; font-size: 15px; font-weight: 600; }
 .import-deck-name { width: 100%; margin: 0 0 10px; }
 .import-deck-name[hidden] { display: none; }
+
+/* Both sides share one scrollable card, including on small screens. */
+#screen-flashcards .show-both { cursor: default; }
+#screen-flashcards .show-both .flashcard-card-inner {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 46px 18px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  box-shadow: 0 6px 32px rgba(28, 7, 112, 0.09);
+  transform: none;
+  transition: none;
+}
+#screen-flashcards .show-both .flashcard-face {
+  position: static;
+  flex: none;
+  height: auto;
+  overflow: visible;
+  transform: none;
+  padding: 16px 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+#screen-flashcards .show-both .flashcard-front { margin-top: auto; }
+#screen-flashcards .show-both .flashcard-back {
+  margin-bottom: auto;
+  border-top: 1px solid var(--border);
+}
+.show-both .flashcard-label, #flashcardPlayDefinitionBtn[hidden] { display: none; }
+#screen-flashcards .show-both .flashcard-front h3,
+#screen-flashcards .show-both .flashcard-translation {
+  font-size: clamp(24px, 6vw, 40px);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}

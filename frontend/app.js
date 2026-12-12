@@ -2706,7 +2706,6 @@ function showScreen(screen) {
   // so one failed fetch on a flaky connection doesn't leave them empty forever.
   if (screen === screenFlashcards) {
     loadFlashcardsFromStorage().then(() => {
-      mixedSides.delete(getCurrentCards());
       renderDeckSelector();
       renderFlashcards();
       refreshDailyReminder(); // its text depends on how many cards are due
@@ -9644,23 +9643,6 @@ function visibleSide() {
   return flashcardFlipped ? "definition" : "term";
 }
 
-// Keep the same starting side on back navigation and answer reveal.
-const mixedSides = new WeakMap();
-function startsWithDefinition(mode, cards, index) {
-  if (mode !== "both") return mode === "definition";
-  let sides = mixedSides.get(cards);
-  if (!sides || sides.length !== cards.length) {
-    const extra = Math.random() < 0.5;
-    sides = Array.from({ length: cards.length }, (_, i) => (i % 2 === 0) === extra);
-    for (let i = sides.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [sides[i], sides[j]] = [sides[j], sides[i]];
-    }
-    mixedSides.set(cards, sides);
-  }
-  return sides[index];
-}
-
 async function renderFlashcards() {
   const cards = getCurrentCards();
   const deck = getCurrentDeck();
@@ -9750,12 +9732,16 @@ async function renderFlashcards() {
   chooser.value = mode;
   document.getElementById("cardOrderLabel").hidden = fcMode !== "browse";
   chooser.onchange = () => {
-    mixedSides.delete(cards);
     localStorage.setItem("flashcard.firstSide", chooser.value);
     stopAllTTS();
     renderFlashcards();
   };
-  flashcardFlipped = fcMode === "browse" && startsWithDefinition(mode, cards, currentFlashcardIndex);
+  const both = fcMode === "browse" && mode === "both" && !flashcardSpeakingMode;
+  cardEl.classList.toggle("show-both", both);
+  document.getElementById("flashcardPlayDefinitionBtn").hidden = !both;
+  document.getElementById("flashcardPlayWordBtn").querySelector("span").textContent =
+    both ? (t.cardTerm || "Term") : (t.play || "Play");
+  flashcardFlipped = fcMode === "browse" && mode === "definition";
   if (wordBackEl) wordBackEl.hidden = fcMode === "browse";
   cardEl.classList.toggle("is-flipped", flashcardFlipped);
 
@@ -9810,7 +9796,7 @@ function flipFlashcard() {
   const cardEl = document.getElementById("flashcardCard");
   const cards = getCurrentCards();
 
-  if (!cardEl || !cards.length) return;
+  if (!cardEl || !cards.length || cardEl.classList.contains("show-both")) return;
 
   ++sidePlaybackSequence;
   stopAllTTS();
@@ -9843,7 +9829,6 @@ function goToNextFlashcard() {
   }
 
   currentFlashcardIndex = (currentFlashcardIndex + 1) % cards.length;
-  if (currentFlashcardIndex === 0) mixedSides.delete(cards);
   if (flashcardSpeakingMode) {
     flashcardSpeakingUnlocked = false;
     stopFlashcardRecognition();
@@ -10667,7 +10652,6 @@ document.getElementById("flashcardDeckSelect")?.addEventListener("change", async
     return;
   }
   currentDeckId = e.target.value;
-  mixedSides.delete(getCurrentCards());
   currentFlashcardIndex = 0;
   // On the Speak tab a new deck starts a new speaking round.
   flashcardSpeakingMode = fcMode === "speak" ? fcSpeakDirection : null;
@@ -10712,6 +10696,15 @@ document.getElementById("flashcardSpeakExitBtn")?.addEventListener("click", () =
 document.getElementById("flashcardSpeakBtn")?.addEventListener("click", (e) => {
   e.stopPropagation();
   startFlashcardSpeakingPractice();
+});
+
+document.getElementById("flashcardPlayDefinitionBtn")?.addEventListener("click", async (e) => {
+  e.stopPropagation();
+  const card = getCurrentCards()[currentFlashcardIndex];
+  if (!card) return;
+  unlockAudioForMobile();
+  stopAllTTS();
+  await playCardSide(card, "definition");
 });
 
 document.getElementById("flashcardPlayWordBtn")?.addEventListener("click", async (e) => {
@@ -11460,8 +11453,9 @@ function renderReview() {
 
   const { card, deck } = rv.queue[rv.idx];
   const order = localStorage.getItem("flashcard.firstSide") || "term";
-  const definitionFirst = startsWithDefinition(order, rv.queue, rv.idx);
-  const side = definitionFirst !== rv.revealed ? "definition" : "term";
+  const both = order === "both";
+  const definitionFirst = order === "definition";
+  const side = !both && definitionFirst !== rv.revealed ? "definition" : "term";
   const hints = ["again", "good", "easy"].map(g => {
     const next = srsNext(card, g);
     return { g, label: t[`review${g[0].toUpperCase()}${g.slice(1)}`], when: g === "again" ? t.reviewAgainHint : formatReviewGap(next.interval) };
@@ -11473,19 +11467,24 @@ function renderReview() {
         <option value="definition">${escapeHtml(t.cardDefinition || "Definition")}</option>
         <option value="both">${escapeHtml(t.cardBoth || "Both")}</option>
       </select></label>
-    <div class="rv-card${rv.revealed ? " revealed" : ""}">
+    <div class="rv-card${both || rv.revealed ? " revealed" : ""}">
       <div class="rv-deck">${escapeHtml(deck.name)}</div>
       <div class="rv-word zh">${escapeHtml(sideText(card, side))}</div>
       ${side === "term" && card.pinyin ? `<div class="rv-pinyin">${escapeHtml(card.pinyin)}</div>` : ""}
       <button class="rd-iconbtn rv-play" id="rvPlayBtn" type="button" aria-label="Listen">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#sonic-i-vol"/></svg>
       </button>
-      ${rv.revealed ? `
+      ${both || rv.revealed ? `
         <div class="rv-answer">
+          ${both ? `<div class="rv-word zh">${escapeHtml(sideText(card, "definition"))}</div>
+            <button type="button" class="flashcard-play-btn" id="rvDefinitionBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><use href="#sonic-i-vol"/></svg>
+              ${escapeHtml(t.cardDefinition || "Definition")}
+            </button>` : ""}
           ${card.sentence ? `<div class="rv-sentence zh">${escapeHtml(card.sentence)}</div>` : ""}
         </div>` : ""}
     </div>
-    ${rv.revealed
+    ${both || rv.revealed
       ? `<div class="rv-grades">${hints.map(h => `
           <button class="rv-grade rv-${h.g}" data-grade="${h.g}" type="button"><b>${escapeHtml(h.label)}</b><span>${escapeHtml(h.when)}</span></button>`).join("")}
         </div>`
@@ -11495,12 +11494,16 @@ function renderReview() {
   const orderSelect = document.getElementById("rvFirstSide");
   orderSelect.value = order;
   orderSelect.onchange = () => {
-    mixedSides.delete(rv.queue);
     localStorage.setItem("flashcard.firstSide", orderSelect.value);
     rv.revealed = false;
     rv.spokenIdx = null;
     renderReview();
   };
+  document.getElementById("rvDefinitionBtn")?.addEventListener("click", () => {
+    unlockAudioForMobile();
+    stopAllTTS();
+    playCardSide(card, "definition").catch(console.error);
+  });
   document.getElementById("rvPlayBtn")?.addEventListener("click", () => {
     unlockAudioForMobile();
     playCardSide(card, side).catch(console.error);

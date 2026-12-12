@@ -63,7 +63,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261207.8" />
+  <link rel="stylesheet" href="style.css?v=20261212.cards4" />
   <!-- Native shell: cover the landing with the intro splash from the first
        paint. The Capacitor bridge script is injected before page scripts,
        so window.Capacitor is already defined inside the native apps. -->
@@ -1007,6 +1007,10 @@
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#sonic-i-vol"/></svg>
                   <span data-i18n="play">Play</span>
                 </button>
+                <button id="flashcardPlayDefinitionBtn" class="flashcard-play-btn" type="button" hidden>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#sonic-i-vol"/></svg>
+                  <span data-i18n="cardDefinition">Definition</span>
+                </button>
                 <button id="flashcardSlowBtn" class="slow-tts-btn" type="button" aria-pressed="false">
                   <span aria-hidden="true">🐢</span><span class="toggle-label" data-i18n="slow">Slow</span>
                 </button>
@@ -1620,7 +1624,7 @@
     <div id="voicePickerList" class="voice-picker-list"></div>
   </div>
 
-  <script type="module" src="app.js?v=20261212.cards3"></script>
+  <script type="module" src="app.js?v=20261212.cards4"></script>
 
   <footer class="footer">
     <div>
