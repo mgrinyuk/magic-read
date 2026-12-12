@@ -2706,6 +2706,7 @@ function showScreen(screen) {
   // so one failed fetch on a flaky connection doesn't leave them empty forever.
   if (screen === screenFlashcards) {
     loadFlashcardsFromStorage().then(() => {
+      mixedSides.delete(getCurrentCards());
       renderDeckSelector();
       renderFlashcards();
       refreshDailyReminder(); // its text depends on how many cards are due
@@ -9643,6 +9644,23 @@ function visibleSide() {
   return flashcardFlipped ? "definition" : "term";
 }
 
+// Keep the same starting side on back navigation and answer reveal.
+const mixedSides = new WeakMap();
+function startsWithDefinition(mode, cards, index) {
+  if (mode !== "both") return mode === "definition";
+  let sides = mixedSides.get(cards);
+  if (!sides || sides.length !== cards.length) {
+    const extra = Math.random() < 0.5;
+    sides = Array.from({ length: cards.length }, (_, i) => (i % 2 === 0) === extra);
+    for (let i = sides.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [sides[i], sides[j]] = [sides[j], sides[i]];
+    }
+    mixedSides.set(cards, sides);
+  }
+  return sides[index];
+}
+
 async function renderFlashcards() {
   const cards = getCurrentCards();
   const deck = getCurrentDeck();
@@ -9732,12 +9750,12 @@ async function renderFlashcards() {
   chooser.value = mode;
   document.getElementById("cardOrderLabel").hidden = fcMode !== "browse";
   chooser.onchange = () => {
+    mixedSides.delete(cards);
     localStorage.setItem("flashcard.firstSide", chooser.value);
     stopAllTTS();
     renderFlashcards();
   };
-  flashcardFlipped = fcMode === "browse" && (mode === "definition" ||
-    (mode === "both" && currentFlashcardIndex % 2 === 1));
+  flashcardFlipped = fcMode === "browse" && startsWithDefinition(mode, cards, currentFlashcardIndex);
   if (wordBackEl) wordBackEl.hidden = fcMode === "browse";
   cardEl.classList.toggle("is-flipped", flashcardFlipped);
 
@@ -9825,6 +9843,7 @@ function goToNextFlashcard() {
   }
 
   currentFlashcardIndex = (currentFlashcardIndex + 1) % cards.length;
+  if (currentFlashcardIndex === 0) mixedSides.delete(cards);
   if (flashcardSpeakingMode) {
     flashcardSpeakingUnlocked = false;
     stopFlashcardRecognition();
@@ -10648,6 +10667,7 @@ document.getElementById("flashcardDeckSelect")?.addEventListener("change", async
     return;
   }
   currentDeckId = e.target.value;
+  mixedSides.delete(getCurrentCards());
   currentFlashcardIndex = 0;
   // On the Speak tab a new deck starts a new speaking round.
   flashcardSpeakingMode = fcMode === "speak" ? fcSpeakDirection : null;
@@ -11440,7 +11460,7 @@ function renderReview() {
 
   const { card, deck } = rv.queue[rv.idx];
   const order = localStorage.getItem("flashcard.firstSide") || "term";
-  const definitionFirst = order === "definition" || (order === "both" && rv.idx % 2 === 1);
+  const definitionFirst = startsWithDefinition(order, rv.queue, rv.idx);
   const side = definitionFirst !== rv.revealed ? "definition" : "term";
   const hints = ["again", "good", "easy"].map(g => {
     const next = srsNext(card, g);
@@ -11475,6 +11495,7 @@ function renderReview() {
   const orderSelect = document.getElementById("rvFirstSide");
   orderSelect.value = order;
   orderSelect.onchange = () => {
+    mixedSides.delete(rv.queue);
     localStorage.setItem("flashcard.firstSide", orderSelect.value);
     rv.revealed = false;
     rv.spokenIdx = null;
