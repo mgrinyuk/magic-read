@@ -1,3 +1,4 @@
+import { segmentWords } from "./services/segmentWords.js";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -879,21 +880,7 @@ app.post("/api/split-text", extractUser, requireUser, (req, res) => {
 });
 
 function segmentChineseText(text) {
-  let words = [];
-
-  try {
-    const segmenter = new Intl.Segmenter("zh", { granularity: "word" });
-    words = Array.from(segmenter.segment(text))
-      .map(item => item.segment)
-      .filter(item => item.trim());
-  } catch (intlError) {
-    console.error("Intl.Segmenter failed:", intlError);
-  }
-
-  if (!words.length) {
-    words = [...text].filter(char => char.trim());
-  }
-
+  const words = segmentWords(text, "zh");
   return words.map(word => ({
     word,
     pinyin: /[\u4e00-\u9fff]/.test(word)
@@ -941,18 +928,7 @@ function segmentJapaneseText(text) {
       });
   }
 
-  // Fallback while the tokenizer dictionary is still loading.
-  let words = [];
-  try {
-    const segmenter = new Intl.Segmenter("ja", { granularity: "word" });
-    words = Array.from(segmenter.segment(text))
-      .map(item => item.segment)
-      .filter(item => item.trim());
-  } catch (intlError) {
-    console.error("Intl.Segmenter (ja) failed:", intlError);
-  }
-  if (!words.length) words = [...text].filter(char => char.trim());
-
+  const words = segmentWords(text, "ja");
   return words.map(word => ({
     word,
     // Kana-only words can be romanized without a dictionary; kanji need kuromoji.
@@ -975,7 +951,7 @@ function segmentText(text, lang) {
 app.post("/api/segment", extractUser, requireUser, (req, res) => {
   const { text, lang } = req.body;
 
-  if (!text) {
+  if (typeof text !== "string" || !text) {
     return res.status(400).json({ error: "Text is required" });
   }
 
@@ -990,8 +966,8 @@ app.post("/api/segment", extractUser, requireUser, (req, res) => {
 app.post("/api/segment-many", extractUser, requireUser, (req, res) => {
   const { texts, lang } = req.body;
 
-  if (!Array.isArray(texts)) {
-    return res.status(400).json({ error: "texts must be an array" });
+  if (!Array.isArray(texts) || texts.some(text => typeof text !== "string")) {
+    return res.status(400).json({ error: "texts must be an array of strings" });
   }
 
   try {
