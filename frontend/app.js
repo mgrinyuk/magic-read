@@ -4020,7 +4020,12 @@ document.querySelectorAll(".sonic-tab").forEach(tab => {
     stopRecognition();
     document.body.classList.remove("auth-active");
     if (authScreen) authScreen.hidden = true;
-    goHome();
+    if (!document.body.classList.contains("is-logged-in")) {
+      showLandingPage();
+      return;
+    }
+    renderHomeScreen();
+    showScreen(screenHome);
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
