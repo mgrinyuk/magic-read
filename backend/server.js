@@ -1,3 +1,4 @@
+import { registerProDecks } from "./lib/proDecks.js";
 import { segmentWords } from "./services/segmentWords.js";
 import express from "express";
 import cors from "cors";
@@ -1043,7 +1044,10 @@ function buildSSMLWithMarks(text, words) {
   return `<speak>${result}</speak>`;
 }
 
-app.post("/api/tts", extractUser, requireUser, async (req, res) => {
+const proDecks = registerProDecks(app, supabaseAdmin, extractUser, requireUser, getUserPlan);
+app.post("/api/tts", extractUser, requireUser, serveAudio);
+app.post("/api/pro-decks/:token/:card/tts", extractUser, requireUser, proDecks.audio, proDecks.member, proDecks.sponsored, serveAudio);
+async function serveAudio(req, res) {
   try {
     const { text, sourceLang, speakingRate, voiceName, words } = req.body;
 
@@ -1052,7 +1056,7 @@ app.post("/api/tts", extractUser, requireUser, async (req, res) => {
     }
 
     // Google TTS is billed — cap free accounts server-side.
-    if (!(await enforceFreeApiCap(req, res, "tts", FREE_DAILY_TTS_LIMIT))) return;
+    if (!req.sponsoredCard && !(await enforceFreeApiCap(req, res, "tts", FREE_DAILY_TTS_LIMIT))) return;
 
     const voiceMap = {
       zh: { languageCode: "cmn-CN", name: "cmn-CN-Wavenet-D" },
@@ -1100,7 +1104,7 @@ app.post("/api/tts", extractUser, requireUser, async (req, res) => {
     }
     res.status(500).json({ error: "TTS generation failed", code, detail });
   }
-});
+}
 
 
 app.post("/api/translate", extractUser, requireUser, async (req, res) => {
@@ -2266,7 +2270,9 @@ async function pronunciationUsedToday(userId) {
   return data?.count || 0;
 }
 
-app.post("/api/speech-token", extractUser, requireUser, async (req, res) => {
+app.post("/api/speech-token", extractUser, requireUser, serveSpeech);
+app.post("/api/pro-decks/:token/:card/speech-token", extractUser, requireUser, proDecks.speech, proDecks.member, proDecks.sponsored, serveSpeech);
+async function serveSpeech(req, res) {
   try {
     if (!AZURE_SPEECH_KEY || !AZURE_SPEECH_REGION) {
       return res.status(503).json({
@@ -2305,7 +2311,7 @@ app.post("/api/speech-token", extractUser, requireUser, async (req, res) => {
     // issued token is counted for Pro and trial users — record-only.
     // Joined students on the free plan may speak on their assignment's text.
     const assignmentToken = typeof req.query.assignment === "string" ? req.query.assignment : "";
-    if (!isPro && !(assignmentToken && (await useAssignmentSpeechCheck(assignmentToken, userId)))) {
+    if (!isPro && !req.sponsoredCard && !(assignmentToken && (await useAssignmentSpeechCheck(assignmentToken, userId)))) {
       return res.status(429).json({
         error: "Speaking practice is a Pro feature.",
         code: "QUOTA_EXCEEDED",
@@ -2348,7 +2354,7 @@ app.post("/api/speech-token", extractUser, requireUser, async (req, res) => {
     console.error("[Speech] token route error:", error);
     res.status(500).json({ error: "Speech token error." });
   }
-});
+}
 
 
 async function analyzeGrammar(sentence, sourceLang) {

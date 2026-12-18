@@ -1,3 +1,4 @@
+import { setupProDecks } from "./pro-decks.js?v=20261218.1";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
 import { UI_TEXT } from "./ui-text.js?v=20261210.cards2";
 import { getModeCopy } from "./mode-copy.js?v=20260618.2";
@@ -789,6 +790,7 @@ let rv = null;
 let flashcardsLoadedForUserId = null;
 let currentFlashcardIndex = 0;
 let flashcardFlipped = false;
+let sidePlaybackSequence = 0;
 
 window.speechSynthesis?.getVoices();
 
@@ -2705,9 +2707,13 @@ function showScreen(screen) {
   // Decks retry on every visit to the flashcards screen (no-op once loaded),
   // so one failed fetch on a flaky connection doesn't leave them empty forever.
   if (screen === screenFlashcards) {
+    if (localStorage.getItem("flashcard.firstSide") === "both") unlockAudioForMobile();
+    const sequence = sidePlaybackSequence;
     loadFlashcardsFromStorage().then(() => {
       renderDeckSelector();
       renderFlashcards();
+      if (sequence === sidePlaybackSequence && screen.classList.contains("active") &&
+          fcMode === "browse" && localStorage.getItem("flashcard.firstSide") === "both") speakCurrentFlashcard();
       refreshDailyReminder(); // its text depends on how many cards are due
       renderReviewEntryPoints();
       maybeShowReviewPrompt();
@@ -8492,9 +8498,9 @@ function highlightWordsSequentially(container, durationMs) {
 // already on its way is shared, so a prefetch and the play that follows it
 // make one call between them.
 const ttsInflight = new Map();
-function fetchTtsUrl(text, lang, rate) {
+function fetchTtsUrl(text, lang, rate, practiceBase = null) {
   const selectedVoice = getSelectedVoice(lang);
-  const cacheKey = `${text}|${lang}|${rate}|${selectedVoice || ""}`;
+  const cacheKey = `${practiceBase || ""}|${text}|${lang}|${rate}|${selectedVoice || ""}`;
   const cached = ttsCache.get(cacheKey);
   if (cached) return Promise.resolve(cached.url);
   if (ttsInflight.has(cacheKey)) return ttsInflight.get(cacheKey);
@@ -8503,7 +8509,7 @@ function fetchTtsUrl(text, lang, rate) {
     const ttsBody = { text, sourceLang: lang, speakingRate: rate };
     if (selectedVoice) ttsBody.voiceName = selectedVoice;
 
-    const response = await fetchWithAuth(`${API_BASE}/api/tts`, {
+    const response = await fetchWithAuth(practiceBase ? practiceBase + "/tts" : `${API_BASE}/api/tts`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(ttsBody)
@@ -8536,7 +8542,7 @@ function fetchTtsUrl(text, lang, rate) {
   return request;
 }
 
-async function playGoogleTTS(text, langOverride = null, onEnd = null, sentenceEl = null) {
+async function playGoogleTTS(text, langOverride = null, onEnd = null, sentenceEl = null, cardSequence = null, practiceBase = null) {
   if (!text) return;
 
   const effectiveLang = langOverride || sourceLangSelect.value;
@@ -8568,8 +8574,9 @@ async function playGoogleTTS(text, langOverride = null, onEnd = null, sentenceEl
   window.speechSynthesis?.cancel();
 
   try {
-    const url = await fetchTtsUrl(text, effectiveLang, effectiveRate);
+    const url = await fetchTtsUrl(text, effectiveLang, effectiveRate, practiceBase);
 
+    if (cardSequence !== null && cardSequence !== sidePlaybackSequence) return;
     const el = ttsAudioEl;
     el.onended = null;
     el.src = url;
@@ -8610,6 +8617,7 @@ async function playGoogleTTS(text, langOverride = null, onEnd = null, sentenceEl
 
     await el.play();
   } catch (error) {
+    if (cardSequence !== null && cardSequence !== sidePlaybackSequence) return;
     currentAudio = null;
     currentAudioText = "";
     currentAudioRate = 1.0;
@@ -8684,6 +8692,7 @@ function playBrowserTTS(text, langOverride = null, sentenceEl = null, onEnd = nu
 }
 
 function stopAllTTS() {
+  ++sidePlaybackSequence;
   clearWordHighlights();
   window.speechSynthesis?.cancel();
   if (currentAudio) {
@@ -9575,13 +9584,58 @@ function spokenSideText(text, lang) {
     pinyinNote(note.normalize("NFC")) ? "" : all).trim();
 }
 
+function cardSpeechText(card, side) {
+  const text = sideText(card, side).normalize("NFC").trim();
+  if (side !== "definition" || !/\p{Script=Han}/u.test(card.word)) return text;
+  const match = text.match(/^(.+?)\s*[—–:：-]\s*(.+)$/u);
+  if (!match) return text;
+  const note = match[1].trim();
+  const compact = s => s.normalize("NFC").toLowerCase().replace(/\s/g, "");
+  return pinyinNote(note) || compact(note) === compact(card.pinyin || "") ? match[2] : text;
+}
+
+function scriptVoice(card, side, text) {
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return "ja";
+  if (/\p{Script=Cyrillic}/u.test(text) && !/\p{Script=Han}/u.test(text)) return "ru";
+  if (/\p{Script=Han}/u.test(text) && (
+    (side === "term" && (card.pinyin?.trim() || pinyinNote((card.translation || "").split(/[—–:：-]/)[0].trim()))) ||
+    spokenSideText(text, "zh") !== text.trim()
+  )) return "zh";
+  return "";
+}
+
+function latinVoice(text) {
+  // WebViews often lack LanguageDetector. Require additional context for Latin text.
+  if (/^[a-z ,;.'!?()-]+$/i.test(text) && /[a-z]+[^a-z]+[a-z]+/i.test(text)
+      && /\b(the|with|from|this|that|something|[a-z]{3,}ing)\b/i.test(text)) return "en";
+  return "";
+}
+
+function deckVoice(card, side, text) {
+  const han = /\p{Script=Han}/u.test(text);
+  if (!han && !/\p{Script=Latin}/u.test(text)) return "";
+  const deck = flashcardDecks.find(d => d.cards.includes(card));
+  const votes = new Map();
+  for (const other of deck?.cards || []) {
+    if (other === card) continue;
+    const sample = cardSpeechText(other, side);
+    const saved = localStorage.getItem(sideKey(other, side));
+    const code = sideNames.has(saved) ? saved : scriptVoice(other, side, sample) || latinVoice(sample);
+    if (!(han ? ["zh", "ja"] : ["en", "de", "fr", "es", "tr"]).includes(code)) continue;
+    votes.set(code, (votes.get(code) || 0) + 1);
+  }
+  const [best, runnerUp] = [...votes].sort((a,b) => b[1] - a[1]);
+  if (best && best[1] >= 2 && best[1] > (runnerUp?.[1] || 0) * 2) return best[0];
+  return han ? "zh" : "";
+}
+
 async function sideLanguage(card, side) {
   const saved = localStorage.getItem(sideKey(card, side));
   if (sideNames.has(saved)) return saved;
-  const text = sideText(card, side).normalize("NFC");
-  if (/\p{Script=Cyrillic}/u.test(text) && !/\p{Script=Han}/u.test(text)) return "ru";
-  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return "ja";
-  if (/\p{Script=Han}/u.test(text) && spokenSideText(text, "zh") !== text.trim()) return "zh";
+  const text = cardSpeechText(card, side);
+  const known = scriptVoice(card, side, text);
+  if (known) return known;
+  if (/\p{Script=Han}/u.test(text)) return deckVoice(card, side, text);
   if (window.LanguageDetector && text.length >= 5) {
     try {
       if (await LanguageDetector.availability() === "available") {
@@ -9594,7 +9648,7 @@ async function sideLanguage(card, side) {
       }
     } catch { /* Manual choice is available on every device. */ }
   }
-  return "";
+  return latinVoice(text) || deckVoice(card, side, text);
 }
 
 function languageSelect(value) {
@@ -9629,14 +9683,18 @@ function askVoice(card, side) {
   });
 }
 
-let sidePlaybackSequence = 0;
-async function playCardSide(card, side, interactive = true) {
+async function playCardSide(card, side, interactive = true, both = false, practiceBase = null) {
   const sequence = ++sidePlaybackSequence;
-  const text = sideText(card, side);
-  if (!text) return;
+  const next = both ? () => {
+    if (sequence === sidePlaybackSequence) playCardSide(card, "definition", false, false, practiceBase).catch(console.error);
+  } : null;
+  const text = cardSpeechText(card, side);
+  if (!text) return next?.();
   let lang = await sideLanguage(card, side);
   if (!lang && interactive && sequence === sidePlaybackSequence) lang = await askVoice(card, side);
-  if (lang && sequence === sidePlaybackSequence) await playGoogleTTS(spokenSideText(text, lang), lang);
+  if (sequence !== sidePlaybackSequence) return;
+  if (!lang) return next?.();
+  await playGoogleTTS(spokenSideText(text, lang), lang, next, null, sequence, practiceBase);
 }
 
 function visibleSide() {
@@ -9735,6 +9793,7 @@ async function renderFlashcards() {
     localStorage.setItem("flashcard.firstSide", chooser.value);
     stopAllTTS();
     renderFlashcards();
+    if (chooser.value === "both") speakCurrentFlashcard();
   };
   const both = fcMode === "browse" && mode === "both" && !flashcardSpeakingMode;
   cardEl.classList.toggle("show-both", both);
@@ -9798,7 +9857,6 @@ function flipFlashcard() {
 
   if (!cardEl || !cards.length || cardEl.classList.contains("show-both")) return;
 
-  ++sidePlaybackSequence;
   stopAllTTS();
   flashcardFlipped = !flashcardFlipped;
   cardEl.classList.toggle("is-flipped", flashcardFlipped);
@@ -9816,7 +9874,8 @@ function speakCurrentFlashcard() {
   if (flashcardSpeakingMode === "hard" && !flashcardSpeakingUnlocked) return;
   unlockAudioForMobile();
   stopAllTTS();
-  playCardSide(card, visibleSide(), false).catch(console.error);
+  const both = document.getElementById("flashcardCard").classList.contains("show-both");
+  playCardSide(card, visibleSide(), false, both).catch(console.error);
 }
 
 function goToNextFlashcard() {
@@ -10387,7 +10446,36 @@ document.addEventListener("keydown", (e) => {
 document.getElementById("flashcardClearBtn")?.addEventListener("click", clearFlashcards);
 document.getElementById("flashcardNewDeckBtn")?.addEventListener("click", createDeck);
 document.getElementById("flashcardDeleteDeckBtn")?.addEventListener("click", deleteCurrentDeck);
-document.getElementById("flashcardShareDeckBtn")?.addEventListener("click", shareCurrentDeck);
+const proDeckUI = setupProDecks({
+  api: API_BASE + "/api/pro-decks", request: fetchWithAuth, esc: escapeHtml, texts: getT,
+  url: token => new URL("/?deck=" + encodeURIComponent(token), sharedDeckUrl(token)).href,
+  copy: copyTextToClipboard, paid: isPaidProUser, deck: getCurrentDeck, ordinary: shareCurrentDeck,
+  session: async () => (await supabase.auth.getSession()).data.session?.user,
+  clear: clearPendingDeckToken, login: () => openAuthFromOverlay("login"),
+  upgrade: () => showUpgradePrompt("PRO_FEATURE"), stop: stopAllTTS, definition: cleanTranslation,
+  play(card, side, base, both = false) {
+    unlockAudioForMobile();
+    stopAllTTS();
+    return playCardSide(card, side, !both, both, base);
+  },
+  async speak(card, base, result) {
+    stopAllTTS();
+    const voice = await sideLanguage(card, "term") || await askVoice(card, "term");
+    if (!voice || !result.isConnected) return;
+    const lang = mapToSpeechLang(voice);
+    result.textContent = getT().listening || "Listening…";
+    try {
+      const score = await assessPronunciation(spokenSideText(card.word, voice), lang, {
+        tokenUrl: base + "/speech-token", fetchWithAuth
+      });
+      result.innerHTML = renderAssessment(score, lang);
+    } catch (error) {
+      result.textContent = "";
+      throw error;
+    }
+  }
+});
+document.getElementById("flashcardShareDeckBtn")?.addEventListener("click", proDeckUI.choose);
 
 /* -----------------------------
    DECK SHARING
@@ -10524,7 +10612,8 @@ async function maybeShowSharedDeck() {
   if (!token || maybeShowSharedDeck.busy || document.querySelector(".shared-deck-modal")) return;
   maybeShowSharedDeck.busy = true;
   try {
-    await showSharedDeckPreview(token);
+    if (/^pro_[\w-]{32}$/.test(token)) await proDeckUI.open(token);
+    else await showSharedDeckPreview(token);
   } finally {
     maybeShowSharedDeck.busy = false;
   }
@@ -10658,6 +10747,7 @@ document.getElementById("flashcardDeckSelect")?.addEventListener("change", async
   flashcardSpeakingUnlocked = fcMode !== "speak";
   stopFlashcardRecognition();
   renderFlashcards();
+  if (fcMode === "browse" && localStorage.getItem("flashcard.firstSide") === "both") speakCurrentFlashcard();
 });
 
 document.getElementById("flashcardSpeakEasyBtn")?.addEventListener("click", () => {
@@ -11513,7 +11603,7 @@ function renderReview() {
     rv.spokenIdx = rv.idx;
     unlockAudioForMobile();
     stopAllTTS();
-    playCardSide(card, side, false).catch(console.error);
+    playCardSide(card, side, false, both).catch(console.error);
   }
   document.getElementById("rvShowBtn")?.addEventListener("click", () => { rv.revealed = true; rv.spokenIdx = null; renderReview(); });
   // Later: stop here. Graded words are already saved; the rest stay due.
