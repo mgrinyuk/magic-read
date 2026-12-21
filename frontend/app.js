@@ -1,6 +1,6 @@
 import { setupProDecks } from "./pro-decks.js?v=20261218.1";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
-import { UI_TEXT } from "./ui-text.js?v=20261210.cards2";
+import { UI_TEXT } from "./ui-text.js?v=20261221.1";
 import { getModeCopy } from "./mode-copy.js?v=20260618.2";
 import {
   assessPronunciation,
@@ -6918,6 +6918,53 @@ function rdRenderVoiceSheet() {
   }));
 }
 
+// Bound the entire request, including session refresh and response decoding.
+async function rdWordRequest(route, payload, ms) {
+  const controller = new AbortController();
+  let timer;
+  try {
+    const request = fetchWithAuth(`${API_BASE}/api/${route}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload), signal: controller.signal
+    }).then(async res => {
+      if (!res.ok) throw Object.assign(new Error("Lookup failed"), { status: res.status });
+      return res.json();
+    });
+    return await Promise.race([request, new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error("Lookup timed out"));
+        controller.abort();
+      }, ms);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function rdLookupWord(word, lookedPinyin, sourceLang, targetLang) {
+  const failure = { translation: "", lookedPinyin, failed: true };
+  const deadline = Date.now() + 5000;
+  // CEDICT only supplies English meanings for Chinese words.
+  if (/^en\b/i.test(targetLang) && /[\u3400-\u9fff]/.test(word)) {
+    try {
+      const dict = await rdWordRequest("dictionary", { word }, 2000);
+      const entry = dict.entries?.[0];
+      const translation = cleanDictDefinitions(entry?.definitions);
+      if (translation) return { translation, lookedPinyin: entry.pinyin || lookedPinyin };
+    } catch (err) {
+      if (err.status >= 400 && err.status < 500 && err.status !== 408) return failure;
+    }
+  }
+  // One fallback only. Repeating a translation can consume another daily credit.
+  try {
+    const data = await rdWordRequest("translate", { sentence: word, sourceLang, targetLang },
+      Math.max(1, deadline - Date.now()));
+    const translation = data.translation?.trim();
+    if (translation) return { translation, lookedPinyin };
+  } catch { /* Offer a manual retry below. */ }
+  return failure;
+}
+
 async function rdShowWordSheet(word, pinyin, sentence) {
   const hz = document.getElementById("rdWordHz");
   const py = document.getElementById("rdWordPy");
@@ -6926,8 +6973,34 @@ async function rdShowWordSheet(word, pinyin, sentence) {
   if (hz) hz.textContent = word;
   if (py) py.textContent = pinyin || "";
   if (pos) pos.textContent = "";
-  if (en) en.textContent = "Looking up…";
+
   rdOpenSheet("word");
+  const sheetId = ++rdWordSheetSeq;
+  const sourceLang = R.lang;
+  const targetLang = targetLangSelect?.value || "en";
+  const saveBtn = document.getElementById("rdWordSaveBtn");
+  let lookup;
+  function startLookup() {
+    if (en) en.textContent = "Looking up…";
+    saveBtn.disabled = true;
+    lookup = rdLookupWord(word, pinyin || "", sourceLang, targetLang);
+    lookup.then(({ translation, lookedPinyin, failed }) => {
+      if (sheetId !== rdWordSheetSeq || !en) return;
+      if (py && lookedPinyin) py.textContent = lookedPinyin;
+      if (!failed) {
+        saveBtn.disabled = false;
+        en.textContent = translation;
+        return;
+      }
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "language-select";
+      retry.textContent = getT().retryLookup || "Retry translation";
+      retry.onclick = startLookup;
+      en.replaceChildren(retry);
+    });
+  }
+  startLookup();
 
   document.getElementById("rdWordTtsBtn").onclick = () => {
     unlockAudioForMobile();
@@ -6938,38 +7011,10 @@ async function rdShowWordSheet(word, pinyin, sentence) {
   stopAllTTS();
   playGoogleTTS(word, R.lang, null, null).catch(console.error);
 
-  // Real dictionary lookup (same endpoints as the reader word popup).
-  const sheetId = ++rdWordSheetSeq;
-  const lookup = (async () => {
-    let translation = "";
-    let lookedPinyin = pinyin || "";
-    try {
-      const dictRes = await fetchWithAuth(`${API_BASE}/api/dictionary`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ word })
-      });
-      const dict = await dictRes.json();
-      if (dictRes.ok && dict.entries && dict.entries.length) {
-        translation = cleanDictDefinitions(dict.entries[0].definitions);
-        lookedPinyin = dict.entries[0].pinyin || lookedPinyin;
-      } else {
-        const trRes = await fetchWithAuth(`${API_BASE}/api/translate`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sentence: word, sourceLang: R.lang, targetLang: targetLangSelect.value || "en" })
-        });
-        const tr = await trRes.json();
-        translation = trRes.ok ? (tr.translation || "") : "";
-      }
-    } catch { return { translation: "Lookup failed.", lookedPinyin, failed: true }; }
-    return { translation, lookedPinyin };
-  })();
-
-  // Save button works at once, even before the meaning arrives: it shows
-  // "Saved" straight away and the card is written when the lookup is done.
   rdRenderWordSaveBtn(word, false);
   rdRenderWordDeckSelect();
   let saving = false;
-  document.getElementById("rdWordSaveBtn").onclick = async () => {
+  saveBtn.onclick = async () => {
     if (saving) return;
     saving = true;
     const deckId = document.getElementById("rdWordDeckSelect")?.value;
@@ -6977,15 +7022,20 @@ async function rdShowWordSheet(word, pinyin, sentence) {
     const deck = getCurrentDeck();
     rdRenderWordSaveBtn(word, true);
     const { translation, lookedPinyin, failed } = await lookup;
+    if (failed) {
+      saving = false;
+      if (sheetId === rdWordSheetSeq) rdRenderWordSaveBtn(word, false);
+      return;
+    }
     const saved = await addFlashcard({
       word,
       pinyin: lookedPinyin || "",
       sentence: sentence || "",
       sentencePinyin: "",
-      translation: failed ? "" : translation,
-      lang: R.lang
+      translation,
+      lang: sourceLang
     });
-    const inDeck = deck?.cards.some(c => c.word === word && c.sentence === (sentence || "") && c.lang === R.lang);
+    const inDeck = deck?.cards.some(c => c.word === word && c.sentence === (sentence || "") && c.lang === sourceLang);
     if (!saved && !inDeck) {
       // Not saved (limit, offline…): put the button back so they can retry.
       if (sheetId === rdWordSheetSeq) rdRenderWordSaveBtn(word, false);
@@ -6994,11 +7044,6 @@ async function rdShowWordSheet(word, pinyin, sentence) {
     }
     showToast(saved ? (deck?.name ? `Saved to ${deck.name}.` : "Saved to cards.") : "Already saved.", "success");
   };
-
-  const { translation, lookedPinyin } = await lookup;
-  if (sheetId !== rdWordSheetSeq) return; // another word was tapped meanwhile
-  if (py && lookedPinyin) py.textContent = lookedPinyin;
-  if (en) en.textContent = translation || "—";
 }
 let rdWordSheetSeq = 0;
 
