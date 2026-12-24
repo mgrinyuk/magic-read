@@ -10887,7 +10887,23 @@ function fcShuffle(arr) {
 
 let fcFocus = false;
 
+// Move the existing controls so the selected side and handlers survive a mode change.
+function arrangeFcFocusControls(focused) {
+  const bar = document.getElementById("fcFocusBar");
+  const panel = document.getElementById("fcBrowsePanel");
+  const order = document.getElementById("cardOrderLabel");
+  const count = document.getElementById("flashcardCounter");
+  const audio = panel.querySelector(".fc-audio-row");
+  if (focused) {
+    bar.append(count, order);
+  } else {
+    panel.prepend(order);
+    audio.append(count);
+  }
+}
+
 function enterFcFocus() {
+  arrangeFcFocusControls(true);
   fcFocus = true;
   document.body.classList.add("fc-focus");
   renderFlashcards();
@@ -10896,6 +10912,7 @@ function enterFcFocus() {
 function exitFcFocus() {
   if (!fcFocus) return;
   fcFocus = false;
+  arrangeFcFocusControls(false);
   document.body.classList.remove("fc-focus");
   // Leaving a session mid-way shouldn't leave speech recognition running.
   stopFlashcardRecognition();

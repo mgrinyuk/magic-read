@@ -8465,3 +8465,79 @@ dialog.pro-deck {
 .pro-deck .pd-row button { width:auto; padding:9px 13px; }
 .pro-deck [aria-pressed=true] { background:var(--text); color:var(--surface); }
 .pro-deck [role=status]:not(:empty) { margin-top:14px; font-weight:700; }
+
+/* Fullscreen deck: a single toolbar and a centred stack of card and audio. */
+body.fc-focus .app-shell .main { padding-block: 0; }
+body.fc-focus #screen-flashcards .fc-screen {
+  min-height: 100dvh;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px
+           calc(env(safe-area-inset-bottom, 0px) + 14px);
+}
+body.fc-focus #screen-flashcards #flashcardDeck {
+  margin: 0;
+  gap: 16px;
+  min-height: min-content;
+}
+body.fc-focus #fcFocusBar { padding: 0; gap: 10px; }
+body.fc-focus .fc-focus-title { min-width: 0; font-size: 16px; color: var(--text); }
+body.fc-focus .fc-counter {
+  margin: 0 auto 0 0;
+  white-space: nowrap;
+  flex: none;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: var(--shell);
+  color: var(--text-soft);
+}
+body.fc-focus #cardOrderLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-soft);
+  flex: none;
+}
+body.fc-focus #flashcardFirstSide {
+  min-height: 40px;
+  max-width: min(38vw, 170px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0 8px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text);
+  background-color: var(--surface);
+}
+body.fc-focus #screen-flashcards #fcBrowsePanel { gap: 16px; min-height: min-content; }
+body.fc-focus #screen-flashcards .flashcard-area { flex: 0 0 auto; }
+body.fc-focus #screen-flashcards .flashcard-card {
+  height: clamp(252px, calc(100dvh - 164px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 560px);
+}
+body.fc-focus #screen-flashcards .fc-actions,
+body.fc-focus #screen-flashcards .fc-audio-row { margin: 0; justify-content: center; }
+body.fc-focus #screen-flashcards .show-both .flashcard-card-inner {
+  display: grid;
+  grid-template-rows: repeat(2, minmax(min-content, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: 48px;
+}
+body.fc-focus #screen-flashcards .show-both .flashcard-face {
+  margin: 0;
+  padding-block: clamp(10px, 3dvh, 24px);
+}
+body.fc-focus #screen-flashcards .show-both .flashcard-front { justify-content: flex-end; }
+body.fc-focus #screen-flashcards .show-both .flashcard-back { justify-content: flex-start; }
+body.fc-focus #screen-flashcards .flashcard-card:not(.show-both) .flashcard-face { padding-block: 50px; }
+@media (max-width: 640px) {
+  body.fc-focus #cardOrderLabel > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  body.fc-focus #fcFocusBar { gap: 6px; }
+  body.fc-focus #screen-flashcards .fc-screen { padding-inline: 10px; }
+  body.fc-focus #screen-flashcards .fc-audio-row { gap: 6px; }
+  body.fc-focus #screen-flashcards .fc-audio-row button { padding-inline: 9px; }
+}
