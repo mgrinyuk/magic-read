@@ -9827,6 +9827,10 @@ async function renderFlashcards() {
 
   counterEl.textContent = `${currentFlashcardIndex + 1} / ${cards.length}`;
   wordEl.textContent = card.word || "";
+  const term = wordEl.textContent.trim();
+  const termLength = Array.from(term).length;
+  wordEl.classList.toggle("is-phrase", termLength > 12 || /\s/.test(term));
+  wordEl.classList.toggle("is-long", termLength > 32);
   wordPinyinEl.textContent = card.pinyin || "";
   if (wordBackEl) wordBackEl.textContent = card.word || "";
   if (translationEl) {
