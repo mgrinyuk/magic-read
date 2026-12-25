@@ -9847,6 +9847,7 @@ async function renderFlashcards() {
     localStorage.setItem("flashcard.firstSide", chooser.value);
     stopAllTTS();
     renderFlashcards();
+    focusBrowseCard();
     if (chooser.value === "both") speakCurrentFlashcard();
   };
   const both = fcMode === "browse" && mode === "both" && !flashcardSpeakingMode;
@@ -10490,13 +10491,39 @@ document.getElementById("fcPicForm")?.addEventListener("submit", (e) => {
   searchCardPictures(document.getElementById("fcPicQuery")?.value);
 });
 
-document.addEventListener("keydown", (e) => {
-  if (!screenFlashcards?.classList.contains("active")) return;
-  if (e.target.closest("input, textarea, select, button, dialog, [contenteditable=true]")) return;
-  if (e.key === "ArrowLeft") { e.preventDefault(); goToPrevFlashcard(); }
-  if (e.key === "ArrowRight") { e.preventDefault(); goToNextFlashcard(); }
-  if (e.key === " " || e.key === "Enter") { e.preventDefault(); flipFlashcard(); }
+function focusBrowseCard() {
+  const card = document.getElementById("flashcardCard");
+  if (fcMode === "browse" && card?.getClientRects().length) {
+    card.focus({ preventScroll: true });
+  }
+}
+
+// Return pointer users to the card, but keep Tab navigation on native buttons.
+screenFlashcards?.addEventListener("click", e => {
+  if (e.detail && e.target.closest(".flashcard-arrow, .fc-audio-row button, #fcFullscreenBtn, #fcCollapseBtn, [data-fc-mode='browse']")) {
+    focusBrowseCard();
+  }
 });
+
+document.addEventListener("keydown", handleCardKey);
+function handleCardKey(e) {
+  if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (!screenFlashcards?.classList.contains("active") || fcMode !== "browse") return;
+  const arrow = e.key === "ArrowLeft" || e.key === "ArrowRight";
+  if (!arrow && e.key !== " " && e.key !== "Enter") return;
+  if (e.target.isContentEditable || e.target.closest("input, textarea, select, dialog, [role=dialog], [role=textbox], .tb-more")) return;
+  if (e.target.closest("button, a") && (!arrow || !screenFlashcards.contains(e.target))) return;
+  const card = document.getElementById("flashcardCard");
+  if (!card?.getClientRects().length || document.querySelector("dialog[open], #fcPicSheet.open, #screen-flashcards .tb-more-menu:not([hidden])")) return;
+  if (!arrow && card.classList.contains("show-both")) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (arrow) {
+    focusBrowseCard();
+    if (e.key === "ArrowLeft") goToPrevFlashcard();
+    else goToNextFlashcard();
+  } else flipFlashcard();
+}
 document.getElementById("flashcardClearBtn")?.addEventListener("click", clearFlashcards);
 document.getElementById("flashcardNewDeckBtn")?.addEventListener("click", createDeck);
 document.getElementById("flashcardDeleteDeckBtn")?.addEventListener("click", deleteCurrentDeck);
@@ -10907,6 +10934,7 @@ function enterFcFocus() {
   fcFocus = true;
   document.body.classList.add("fc-focus");
   renderFlashcards();
+  focusBrowseCard();
 }
 
 function exitFcFocus() {

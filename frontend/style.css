@@ -8511,22 +8511,65 @@ body.fc-focus #flashcardFirstSide {
 body.fc-focus #screen-flashcards #fcBrowsePanel { gap: 16px; min-height: min-content; }
 body.fc-focus #screen-flashcards .flashcard-area { flex: 0 0 auto; }
 body.fc-focus #screen-flashcards .flashcard-card {
-  height: clamp(252px, calc(100dvh - 164px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 560px);
+  height: clamp(252px, calc(100dvh - 164px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 500px);
 }
 body.fc-focus #screen-flashcards .fc-actions,
 body.fc-focus #screen-flashcards .fc-audio-row { margin: 0; justify-content: center; }
-body.fc-focus #screen-flashcards .show-both .flashcard-card-inner {
+/* Each half is an independent surface. Keep the gap aligned with the arrows. */
+body.fc-focus .app-shell { max-width: 920px; background: var(--shell); }
+body.fc-focus #screen-flashcards #fcBrowsePanel { gap: 12px; }
+#screen-flashcards #flashcardDeck :is(#fcBrowsePanel, #fcFocusBar),
+#screen-flashcards #flashcardDeck :is(#fcBrowsePanel, #fcFocusBar) * {
+  font-weight: 400;
+}
+#screen-flashcards #flashcardCard:focus { outline: none; }
+#screen-flashcards .flashcard-card.show-both .flashcard-card-inner {
   display: grid;
-  grid-template-rows: repeat(2, minmax(min-content, 1fr));
-  grid-template-columns: minmax(0, 1fr);
-  padding-block: 48px;
+  grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr);
+  gap: clamp(12px, 2.6dvh, 24px);
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
 }
-body.fc-focus #screen-flashcards .show-both .flashcard-face {
+#screen-flashcards .flashcard-card.show-both .flashcard-face {
+  container-type: size;
   margin: 0;
-  padding-block: clamp(10px, 3dvh, 24px);
+  min-width: 0;
+  padding: 0;
+  gap: 4px;
+  justify-content: safe center;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: 0 5px 20px rgba(28, 7, 112, .055);
 }
-body.fc-focus #screen-flashcards .show-both .flashcard-front { justify-content: flex-end; }
-body.fc-focus #screen-flashcards .show-both .flashcard-back { justify-content: flex-start; }
+#screen-flashcards .show-both .flashcard-face > * { max-width: 90%; flex: none; }
+#screen-flashcards .show-both .flashcard-front h3 {
+  font-size: clamp(22px, min(25cqh, 12cqw), 62px);
+  line-height: 1.1;
+}
+#screen-flashcards .show-both .flashcard-front h3.is-phrase,
+#screen-flashcards .show-both .flashcard-back .flashcard-translation {
+  font-size: clamp(17px, min(25cqh, 5.3cqw), 40px);
+  line-height: 1.2;
+}
+#screen-flashcards .show-both .flashcard-front h3.is-long,
+#screen-flashcards .show-both .flashcard-back .flashcard-translation.is-long {
+  font-size: clamp(16px, min(14cqh, 4cqw), 26px);
+}
+#screen-flashcards .show-both .flashcard-front .flashcard-pinyin {
+  font-size: clamp(14px, min(14cqh, 6cqw), 30px);
+  overflow-wrap: anywhere;
+}
+#screen-flashcards .flashcard-card.show-both { min-height: 324px; }
+#screen-flashcards .show-both .flashcard-front { padding-inline: 4px; }
+@media (max-width: 520px) {
+  #screen-flashcards .show-both .flashcard-front h3 { max-width: 76%; }
+}
 body.fc-focus #screen-flashcards .flashcard-card:not(.show-both) .flashcard-face { padding-block: 50px; }
 @media (max-width: 640px) {
   body.fc-focus #cardOrderLabel > span {
