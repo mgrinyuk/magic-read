@@ -63,7 +63,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=20261226.3" />
+  <link rel="stylesheet" href="style.css?v=20261226.4" />
   <!-- Native shell: cover the landing with the intro splash from the first
        paint. The Capacitor bridge script is injected before page scripts,
        so window.Capacitor is already defined inside the native apps. -->
@@ -940,12 +940,32 @@
               <button class="fc-mode-tab" data-fc-mode="learn" type="button" data-i18n="fcLearnTab">Learn</button>
               <button class="fc-mode-tab" data-fc-mode="check" type="button" data-i18n="fcCheckTab">Check</button>
               <button class="fc-mode-tab" data-fc-mode="speak" type="button" data-i18n="fcSpeakTab">Speak</button>
+              <button class="fc-mode-tab" data-fc-mode="write" type="button" hidden>Write</button>
             </div>
 
 
             <div id="fcLearnPanel" class="fc-quiz" hidden></div>
             <div id="fcCheckPanel" class="fc-quiz" hidden></div>
 
+            <div id="fcWritePanel" hidden>
+              <div class="hw-info">
+                <small id="hwCount"></small>
+                <div id="hwWord"></div>
+                <button id="hwAudio" type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8 M19 4q8 8 0 16"/></svg></button>
+                <div id="hwPinyin"></div>
+                <div id="hwMeaning"></div>
+                <div id="hwChars"></div>
+              </div>
+              <div class="hw-practice">
+                <div id="hwModes"></div>
+                <div class="hw-grid">
+                  <svg viewBox="0 0 400 400" aria-hidden="true"><path d="M0 0L400 400M400 0L0 400M200 0V400M0 200H400" stroke="#dcdce6" stroke-dasharray="6 5"/></svg>
+                  <svg id="hwCanvas" viewBox="0 0 400 400"></svg>
+                </div>
+                <div id="hwStatus" role="status"></div>
+                <div class="hw-actions"><button id="hwPrev" type="button">←</button><button id="hwReset" type="button">↻</button><button id="hwNext" type="button"></button></div>
+              </div>
+            </div>
             <div id="fcBrowsePanel">
             <label id="cardOrderLabel"><span data-i18n="cardFirstSide">What to show first?</span> <select id="flashcardFirstSide">
                   <option value="term" data-i18n="cardTerm">Term</option>
@@ -1625,7 +1645,7 @@
     <div id="voicePickerList" class="voice-picker-list"></div>
   </div>
 
-  <script type="module" src="app.js?v=20261226.2"></script>
+  <script type="module" src="app.js?v=20261226.4"></script>
 
   <footer class="footer">
     <div>

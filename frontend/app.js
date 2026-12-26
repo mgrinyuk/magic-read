@@ -1,3 +1,4 @@
+import { writingPanel } from "./writing.js";
 import { setupProDecks } from "./pro-decks.js?v=20261218.1";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
 import { UI_TEXT } from "./ui-text.js?v=20261226.2";
@@ -9822,6 +9823,13 @@ async function renderFlashcards() {
   deckEl.hidden = false;
 
   // ── Mode tabs (Browse · Learn · Check) ───────────
+  const writing = writingPanel(cards, fcMode, currentFlashcardIndex, {
+    sideText, sideKey, cardSpeechText, spokenSideText,
+    select: index => { currentFlashcardIndex = index; },
+    speak: word => { unlockAudioForMobile(); stopAllTTS(); playGoogleTTS(word, "zh"); },
+    stop: stopAllTTS
+  });
+  if (fcMode === "write" && !writing) fcMode = "browse";
   // A deck switch invalidates a running quiz session; too-small decks lose Learn.
   if (fcMode === "learn" && (cards.length < FC_LEARN_MIN_CARDS || fcLearn?.deckId !== deck?.id)) {
     if (cards.length < FC_LEARN_MIN_CARDS) fcMode = "browse";
@@ -9856,6 +9864,7 @@ async function renderFlashcards() {
   }
   if (learnPanel) learnPanel.hidden = fcMode !== "learn";
   if (checkPanel) checkPanel.hidden = fcMode !== "check";
+  if (fcMode === "write") return;
   if (fcMode === "learn") { renderFcLearn(); return; }
   if (fcMode === "check") { renderFcCheck(); return; }
 

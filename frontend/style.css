@@ -8609,3 +8609,43 @@ body.fc-focus #screen-flashcards .flashcard-card:not(.show-both) .flashcard-face
   background: var(--text);
   color: var(--accent);
 }
+
+/* Chinese handwriting practice */
+#fcWritePanel:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+#fcModeTabs [hidden] { display:none; }
+#fcModeTabs:has([data-fc-mode="write"]:not([hidden])) { overflow-x:auto; }
+.hw-info,.hw-practice {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:var(--surface); border:1px solid var(--border); border-radius:22px;
+  padding:16px; gap:12px; text-align:center; overflow-wrap:anywhere;
+}
+#fcWritePanel button {
+  background:var(--surface); color:var(--text); border:1px solid var(--border);
+  border-radius:14px; min-height:44px; min-width:44px; padding:6px 12px;
+  font:inherit; cursor:pointer;
+}
+#hwWord { font-size:clamp(32px,5vw,60px); }
+#hwPinyin { color:var(--cyan-ink); font-size:21px; }
+#hwMeaning { font-size:18px; }
+#hwChars,.hw-actions,#hwModes { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+#hwChars button { font-size:22px; }
+#hwChars button[aria-pressed=true] { box-shadow:inset 0 0 0 3px var(--accent); }
+#fcWritePanel #hwAudio { background:var(--cyan-ink); color:white; border-radius:50%; display:grid; place-items:center; padding:8px; }
+.hw-actions,#hwModes,.hw-grid { width:min(100%,400px); }
+#hwModes { background:var(--surface-2); border-radius:24px; padding:4px; gap:2px; }
+#hwModes button { flex:1; background:transparent; border:none; font-size:14px; padding:4px; border-radius:22px; }
+#hwModes button[aria-pressed=true],#fcWritePanel #hwNext { background:var(--primary); color:white; }
+:root[data-theme="yellow"] :is(#hwModes button[aria-pressed=true],#fcWritePanel #hwNext,#fcModeTabs .fc-mode-tab.on) { background:var(--accent); color:var(--text); }
+.hw-grid { position:relative; aspect-ratio:1; border:1px solid var(--border); border-radius:16px; background:white; }
+.hw-grid > svg { position:absolute; inset:0; width:100%; height:100%; }
+#hwCanvas { touch-action:none; user-select:none; -webkit-user-select:none; }
+#hwStatus { min-height:20px; color:var(--cyan-ink); }
+#hwNext { margin-left:auto; }
+@media (max-width:760px) {
+  #fcWritePanel:not([hidden]) { grid-template-columns:minmax(0,1fr); gap:8px; }
+  .hw-info,.hw-practice { padding:10px; gap:6px; }
+  .hw-info { flex-direction:row; flex-wrap:wrap; }
+  #hwMeaning,#hwChars { width:100%; font-size:16px; }
+  #fcModeTabs:has([data-fc-mode="write"]:not([hidden])) { gap:2px; }
+  #fcModeTabs:has([data-fc-mode="write"]:not([hidden])) button { font-size:12px; padding:10px 4px; }
+}
