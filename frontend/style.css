@@ -42,13 +42,12 @@
 }
 
 :root[data-theme="yellow"] {
-  --bg: #FFF099;
+  --bg: #FFFFFF;
   --accent: #FFD000;
-  --yellow: #FFDC00;
-  --surface-2: #FFF7C7;
-  --primary: #875000;
-  --primary-soft: #995C00;
-  --primary-rgb: 135, 80, 0;
+  --yellow: #FFD000;
+  --primary: var(--text);
+  --primary-soft: #49405F;
+  --primary-rgb: 28, 18, 51;
 }
 
 :root[data-theme="lilac"] {
@@ -8591,8 +8590,11 @@ body.fc-focus #screen-flashcards .flashcard-card:not(.show-both) .flashcard-face
 }
 
 /* Keep the reading surface white and use dark lettering on sunny controls. */
-:root[data-theme="yellow"] #screen-flashcards .fc-screen {
-  background: var(--bg);
+:root[data-theme="yellow"] .brand-mark {
+  background: var(--accent);
+}
+:root[data-theme="yellow"] .brand-mark svg {
+  fill: var(--text);
 }
 :root[data-theme="yellow"] :is(.primary-btn, .game-nav-btn-primary),
 :root[data-theme="yellow"] #screen-flashcards :is(.flashcard-arrow, .flashcard-play-btn, #flashcardSlowBtn) {
