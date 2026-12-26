@@ -1,5 +1,6 @@
 export const UI_TEXT = {
   en: {
+    picturesUnavailable: "Images could not load. Try again or switch sources.",
     cardFirstSide: "What to show first?",
     cardBoth: "Both",
     cardVoiceLanguage: "Audio language",
@@ -637,6 +638,7 @@ export const UI_TEXT = {
   },
 
   ru: {
+    picturesUnavailable: "Картинки не загрузились. Повторите поиск или смените источник.",
     cardFirstSide: "Что показывать первым?",
     cardBoth: "Оба",
     cardVoiceLanguage: "Язык озвучки",
@@ -1252,6 +1254,7 @@ export const UI_TEXT = {
   },
 
   zh: {
+    picturesUnavailable: "图片加载失败。请重试或切换来源。",
     cardFirstSide: "先显示哪一面？",
     cardBoth: "两者",
     cardVoiceLanguage: "朗读语言",
@@ -1818,6 +1821,7 @@ export const UI_TEXT = {
   },
 
   tr: {
+    picturesUnavailable: "Görseller yüklenemedi. Tekrar deneyin veya kaynağı değiştirin.",
     cardFirstSide: "Önce hangi taraf gösterilsin?",
     cardBoth: "Her ikisi",
     cardVoiceLanguage: "Seslendirme dili",
@@ -2384,6 +2388,7 @@ export const UI_TEXT = {
   },
 
   de: {
+    picturesUnavailable: "Bilder konnten nicht geladen werden. Erneut suchen oder Quelle wechseln.",
     cardFirstSide: "Welche Seite zuerst?",
     cardBoth: "Beide",
     cardVoiceLanguage: "Audiosprache",
@@ -2956,6 +2961,7 @@ pinyinError: "Pinyin konnte nicht geladen werden."
 },
 
 es: {
+    picturesUnavailable: "No se pudieron cargar las imágenes. Repite la búsqueda o cambia de fuente.",
     cardFirstSide: "¿Qué mostrar primero?",
     cardBoth: "Ambos",
     cardVoiceLanguage: "Idioma del audio",
@@ -3528,6 +3534,7 @@ pinyinError: "No se pudo cargar el pinyin."
 },
 
 fr: {
+    picturesUnavailable: "Impossible de charger les images. Réessayez ou changez de source.",
     cardFirstSide: "Quel côté afficher en premier ?",
     cardBoth: "Les deux",
     cardVoiceLanguage: "Langue audio",
@@ -4100,6 +4107,7 @@ pinyinError: "Impossible de charger le pinyin."
 },
 
 ja: {
+    picturesUnavailable: "画像を読み込めませんでした。再試行するか、検索元を変更してください。",
     cardFirstSide: "最初に表示する面",
     cardBoth: "両方",
     cardVoiceLanguage: "読み上げ言語",

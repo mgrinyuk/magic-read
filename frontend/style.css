@@ -42,11 +42,13 @@
 }
 
 :root[data-theme="yellow"] {
-  --bg: #FFFBEB;
-  --accent: #FFD43B;
-  --primary: #946A00;
-  --primary-soft: #B98913;
-  --primary-rgb: 148, 106, 0;
+  --bg: #FFF099;
+  --accent: #FFD000;
+  --yellow: #FFDC00;
+  --surface-2: #FFF7C7;
+  --primary: #875000;
+  --primary-soft: #995C00;
+  --primary-rgb: 135, 80, 0;
 }
 
 :root[data-theme="lilac"] {
@@ -333,7 +335,7 @@ h1 {
 }
 
 .theme-dot-pink { background: #E5267E; }
-.theme-dot-yellow { background: #FFD43B; }
+.theme-dot-yellow { background: #FFD000; }
 .theme-dot-lilac { background: #B197FC; }
 .theme-dot-gray { background: #B8C2D0; }
 .theme-dot-blue { background: #74C0FC; }
@@ -7810,13 +7812,16 @@ body.plan-free .sonic-tab[data-tab="video"]::after {
 
 .fc-pic-results {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   gap: 8px;
   max-height: 46vh;
   overflow-y: auto;
 }
 
 .fc-pic-choice {
+  width: 100%;
+  min-width: 0;
   padding: 0;
   border: 2px solid transparent;
   border-radius: 12px;
@@ -8583,4 +8588,22 @@ body.fc-focus #screen-flashcards .flashcard-card:not(.show-both) .flashcard-face
   body.fc-focus #screen-flashcards .fc-screen { padding-inline: 10px; }
   body.fc-focus #screen-flashcards .fc-audio-row { gap: 6px; }
   body.fc-focus #screen-flashcards .fc-audio-row button { padding-inline: 9px; }
+}
+
+/* Keep the reading surface white and use dark lettering on sunny controls. */
+:root[data-theme="yellow"] #screen-flashcards .fc-screen {
+  background: var(--bg);
+}
+:root[data-theme="yellow"] :is(.primary-btn, .game-nav-btn-primary),
+:root[data-theme="yellow"] #screen-flashcards :is(.flashcard-arrow, .flashcard-play-btn, #flashcardSlowBtn) {
+  background: var(--accent);
+  border-color: #F5BF00;
+  color: var(--text);
+}
+:root[data-theme="yellow"] #screen-flashcards .flashcard-play-btn svg {
+  stroke: currentColor;
+}
+:root[data-theme="yellow"] #screen-flashcards #flashcardSlowBtn.is-active {
+  background: var(--text);
+  color: var(--accent);
 }

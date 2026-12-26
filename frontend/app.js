@@ -1,6 +1,6 @@
 import { setupProDecks } from "./pro-decks.js?v=20261218.1";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
-import { UI_TEXT } from "./ui-text.js?v=20261221.1";
+import { UI_TEXT } from "./ui-text.js?v=20261226.2";
 import { getModeCopy } from "./mode-copy.js?v=20260618.2";
 import {
   assessPronunciation,
@@ -9484,6 +9484,7 @@ function renderCardPicture(card) {
     img.removeAttribute("src");
     return;
   }
+  img.referrerPolicy = "no-referrer";
   img.src = url;
   img.alt = card.imageAlt || card.translation || "";
   let isIllustration = false;
@@ -9526,9 +9527,35 @@ function openPicturePicker() {
   query?.focus();
 }
 
+let pictureSearchId = 0;
+
 function closePicturePicker() {
+  ++pictureSearchId;
   document.getElementById("fcPicScrim")?.classList.remove("open");
   document.getElementById("fcPicSheet")?.classList.remove("open");
+}
+
+async function loadCardPreview(photo, id) {
+  for (const url of new Set([photo.thumb, photo.full])) {
+    if (id !== pictureSearchId) return null;
+    if (!/^https:\/\//i.test(url)) continue;
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    const loaded = await new Promise(resolve => {
+      function finish(ok) {
+        clearTimeout(timer);
+        img.onload = img.onerror = null;
+        if (!ok) img.removeAttribute("src");
+        resolve(ok);
+      }
+      const timer = setTimeout(() => finish(false), 7000);
+      img.onload = () => finish(true);
+      img.onerror = () => finish(false);
+      img.src = url;
+    });
+    if (loaded) return img;
+  }
+  return null;
 }
 
 async function searchCardPictures(term, source = cardPictureSource) {
@@ -9537,13 +9564,14 @@ async function searchCardPictures(term, source = cardPictureSource) {
   const query = String(term || "").trim();
   if (!query) return;
 
+  const id = ++pictureSearchId;
   results.innerHTML = "";
   setPicStatus(getT().searching || "Searching…");
 
   try {
     const res = await fetchWithAuth(`${API_BASE}/api/image-search?q=${encodeURIComponent(query)}&source=${encodeURIComponent(source)}`);
     const data = await res.json().catch(() => ({}));
-    if (source !== cardPictureSource) return;
+    if (id !== pictureSearchId || source !== cardPictureSource) return;
 
     if (res.status === 403) {
       setPicStatus(data.error || "Card pictures are a Pro feature.");
@@ -9558,21 +9586,33 @@ async function searchCardPictures(term, source = cardPictureSource) {
       return;
     }
 
-    setPicStatus("");
-    data.photos.forEach((photo) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "fc-pic-choice";
-      btn.title = source === "illustrations" ? "Openverse illustration" : (photo.credit ? `Photo: ${photo.credit} / Pexels` : "Pexels");
-      const img = document.createElement("img");
-      img.src = photo.thumb;
-      img.alt = photo.alt || query;
-      img.loading = "lazy";
-      btn.appendChild(img);
-      btn.addEventListener("click", () => attachCardPicture(photo));
-      results.appendChild(btn);
-    });
+    const queue = data.photos.entries();
+    let shown = 0;
+    // Limit concurrent downloads if every thumbnail needs the full-size fallback.
+    async function loadNext() {
+      for (const [index, photo] of queue) {
+        if (id !== pictureSearchId) return;
+        const img = await loadCardPreview(photo, id);
+        if (id !== pictureSearchId) return;
+        if (!img) continue;
+        if (++shown === 1) setPicStatus("");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fc-pic-choice";
+        btn.style.order = index;
+        btn.title = source === "illustrations" ? "Openverse illustration" : (photo.credit ? `Photo: ${photo.credit} / Pexels` : "Pexels");
+        img.alt = photo.alt || query;
+        btn.appendChild(img);
+        btn.addEventListener("click", () => attachCardPicture(photo));
+        results.appendChild(btn);
+      }
+    }
+    await Promise.all(Array.from({ length: 3 }, loadNext));
+    if (id === pictureSearchId && !shown) {
+      setPicStatus(getT().picturesUnavailable || "Images could not load. Try again or switch sources.");
+    }
   } catch (e) {
+    if (id !== pictureSearchId) return;
     console.error("Picture search error:", e);
     setPicStatus("Picture search failed.");
   }
@@ -10476,6 +10516,7 @@ document.getElementById("fcPicScrim")?.addEventListener("click", closePicturePic
 document.getElementById("fcPicRemoveBtn")?.addEventListener("click", removeCardPicture);
 document.querySelectorAll("[data-pic-source]").forEach((button) => {
   button.addEventListener("click", () => {
+    ++pictureSearchId;
     cardPictureSource = button.dataset.picSource === "illustrations" ? "illustrations" : "photos";
     document.querySelectorAll("[data-pic-source]").forEach((item) => {
       item.classList.toggle("active", item === button);
