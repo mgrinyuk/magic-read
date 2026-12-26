@@ -221,7 +221,16 @@
             </div>
             <label id="msgUrlWrap" hidden>Link <input id="msgUrl" type="url" placeholder="https://magicread.app/blog/…" /></label>
             <div class="row">
-              <label>Who sees it
+              <label>Audience
+                <select id="msgAudience">
+                  <option value="existing">Existing accounts only</option>
+                  <option value="all">All accounts, including future signups</option>
+                  <option value="free">Free (no active trial)</option>
+                  <option value="pro">Paid Pro</option>
+                  <option value="expired">Expired trial, now Free</option>
+                </select>
+              </label>
+              <label>Platform
                 <select id="msgPlatform">
                   <option value="all">Everyone</option>
                   <option value="app">Both apps</option>
@@ -242,6 +251,8 @@
                 <input id="msgEnds" type="date" />
               </label>
             </div>
+            <label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" id="msgPush"> Also send web push to opted-in browsers</label>
+            <small>Push is immediate. Turning off the message later cannot recall it. Choose Website or Everyone without an app version filter.</small>
             <div class="msg-actions">
               <button class="primary" type="submit">Send message</button>
               <span id="msgStatus" class="msg-status" role="status"></span>
@@ -620,13 +631,13 @@
         const { messages } = await res.json();
         if (!messages.length) { list.innerHTML = `<p class="muted-note">No messages yet.</p>`; return; }
         list.innerHTML = messages.map((m) => {
-          const who = [AUDIENCE[m.platform] || m.platform, m.ui_lang ? langName(m.ui_lang) : "all languages", m.below_version ? `versions below ${m.below_version}` : ""].filter(Boolean).join(" · ");
+          const who = [m.audience || "all", m.template ? "8 translations" : "", AUDIENCE[m.platform] || m.platform, m.ui_lang ? langName(m.ui_lang) : "all languages", m.below_version ? `versions below ${m.below_version}` : ""].filter(Boolean).join(" · ");
           const button = m.cta_action ? ` · button “${m.cta_label}” → ${ACTIONS[m.cta_action] || m.cta_action}` : "";
           const ends = m.ends_at ? ` · until ${new Date(m.ends_at).toLocaleDateString()}` : "";
           return `<div class="msg-item${m.active ? "" : " off"}">
             <div><b>${esc(m.title)}</b>${m.body ? `<div class="body">${esc(m.body)}</div>` : ""}
               <div class="meta">${esc(who + button + ends)} · sent ${esc(new Date(m.created_at).toLocaleDateString())}</div></div>
-            <button type="button" data-id="${esc(m.id)}" data-active="${m.active ? "1" : ""}">${m.active ? "Turn off" : "Turn on"}</button>
+            <button type="button" data-source="${m.audience?"news":"legacy"}" data-id="${esc(m.id)}" data-active="${m.active ? "1" : ""}">${m.active ? "Turn off" : "Turn on"}</button>
           </div>`;
         }).join("");
       } catch (error) {
@@ -649,6 +660,8 @@
       if (action && !$("msgLabel").value.trim()) { $("msgStatus").textContent = "Add the button text."; return; }
       const ends = $("msgEnds").value;
       const body = {
+        audience: $("msgAudience").value,
+        push: $("msgPush").checked,
         title: $("msgTitle").value,
         body: $("msgBody").value,
         cta_action: action === "link" ? url : action,
@@ -658,19 +671,22 @@
         below_version: $("msgBelow").value,
         ends_at: ends ? new Date(`${ends}T23:59:59`).toISOString() : ""
       };
+      if(!confirm([body.title,$("msgAudience").selectedOptions[0].textContent,AUDIENCE[body.platform],body.ui_lang||"All languages",body.push?"Publish and send web push now?":"Publish in-app message?"].join("\n"))) return;
+      const submit=$("msgForm").querySelector('[type="submit"]');
+      submit.disabled=true;
       $("msgStatus").textContent = "Sending…";
       try {
-        const res = await adminFetch("/api/admin/announcements", { method: "POST", body: JSON.stringify(body) });
+        const res = await adminFetch("/api/admin/news", { method: "POST", body: JSON.stringify(body) });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        $("msgStatus").textContent = "Sent. People will see it the next time they open the app.";
+        $("msgStatus").textContent = "Published in app." + (!data.push ? "" : data.push.incomplete ? " Push incomplete. Check before retrying." : ` Push accepted: ${data.push.accepted}, failed: ${data.push.failed}.`);
         $("msgForm").reset();
         $("msgLabelWrap").hidden = true;
         $("msgUrlWrap").hidden = true;
         loadMessages();
       } catch (error) {
-        $("msgStatus").textContent = `Not sent: ${error.message}`;
-      }
+        $("msgStatus").textContent = `Check message history before retrying: ${error.message}`;
+      } finally { submit.disabled=false; }
     });
     $("msgList").addEventListener("click", async (e) => {
       const btn = e.target.closest("button[data-id]");
@@ -678,7 +694,7 @@
       btn.disabled = true;
       try {
         const res = await adminFetch(`/api/admin/announcements/${encodeURIComponent(btn.dataset.id)}`, {
-          method: "PATCH", body: JSON.stringify({ active: !btn.dataset.active })
+          method: "PATCH", body: JSON.stringify({ active: !btn.dataset.active, source: btn.dataset.source })
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
       } catch {}

@@ -49,9 +49,9 @@
   --button-fill: var(--accent);
   --button-ink: var(--text);
   --yellow: #FFD000;
-  --primary: var(--text);
-  --primary-soft: #49405F;
-  --primary-rgb: 28, 18, 51;
+  --primary: #795800;
+  --primary-soft: #916900;
+  --primary-rgb: 121, 88, 0;
 }
 
 :root[data-theme="lilac"] {
@@ -8580,12 +8580,19 @@ body.fc-focus #screen-flashcards .flashcard-card:not(.show-both) .flashcard-face
 }
 .brand-mark svg { fill: var(--button-ink); }
 :is(.primary-btn,.game-nav-btn-primary):hover { background:var(--text); color:white; box-shadow:var(--shadow-pop); }
-#screen-flashcards :is(.flashcard-arrow, .flashcard-play-btn, #flashcardSlowBtn) {
-  background: var(--surface-2);
-  border-color: var(--border);
-  color: var(--primary);
+/* Keep the library selection and action buttons distinct from neutral card controls. */
+.rd-lib-chip.on {
+  background: var(--button-fill);
+  border-color: var(--button-fill);
+  color: var(--button-ink);
 }
-#screen-flashcards .flashcard-play-btn svg { stroke: currentColor; }
+.rd-savedrow.sel { border-color: var(--button-fill); }
+:root[data-theme="yellow"] :is(.rd-setup-start-btn, .rd-playbtn, .rd-excheck,
+  .vid-go-btn, .vid-tbtn-play, .tg-play, .sp-btn-primary, .upgrade-modal-cta) {
+  background: linear-gradient(95deg, var(--button-fill), #FFE358);
+  color: var(--button-ink);
+  box-shadow: var(--shadow-soft);
+}
 #screen-flashcards #flashcardSlowBtn.is-active {
   background: var(--button-fill);
   color: var(--button-ink);

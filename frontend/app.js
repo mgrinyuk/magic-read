@@ -1,3 +1,4 @@
+import { setupNews, unsubscribeNews, newsLanguageChanged } from "./news-opt-in.js";
 import { writingPanel, hanSide, writingLabels } from "./writing.js?v=20261226.6";
 import { setupProDecks } from "./pro-decks.js?v=20261226.6";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
@@ -818,6 +819,7 @@ function applyLocalization(lang = "en") {
   });
 
   localStorage.setItem("magicread_ui_lang", lang);
+  newsLanguageChanged();
   updateSlowLabels();
 }
 
@@ -920,9 +922,16 @@ async function fetchMyPlan() {
     renderPlanUI();
     renderReviewEntryPoints();
     maybeShowFreePlanNotice();
-    maybeShowWhatsNew(); // one-time notices first; the review prompt waits a login
+    const landing=new URL(location.href);
+    const action=landing.searchParams.get("news");
+    if(["read","cards","home","video"].includes(action)){
+      landing.searchParams.delete("news");
+      history.replaceState(history.state,"",landing);
+      runMessageAction(action);
+      return;
+    }
+    await maybeShowMessage();
     maybeShowReviewPrompt();
-    maybeShowMessage();
   } catch {
     // Keep last-known plan on a network hiccup.
   }
@@ -1313,6 +1322,9 @@ function messagePlatform() {
   return "web";
 }
 
+if(messagePlatform()==="web") {
+  setupNews((path,options)=>fetchWithAuth(API_BASE+"/api/news"+path,options),showToast).catch(()=>{});
+}
 async function maybeShowMessage() {
   let seen = [];
   try { seen = JSON.parse(localStorage.getItem(MESSAGES_SEEN_KEY) || "[]"); } catch { return; }
@@ -1331,6 +1343,7 @@ async function maybeShowMessage() {
   } catch {
     return;
   }
+  try { seen=JSON.parse(localStorage.getItem(MESSAGES_SEEN_KEY)||"[]"); } catch { return; }
   const message = messages.find(m => !seen.includes(m.id));
   if (!message) return;
   // Not on top of another dialog, onboarding or the tour; try again next login.
@@ -2185,6 +2198,7 @@ document.getElementById("loginBtn")?.addEventListener("click", async () => {
 });
 
 logoutBtn?.addEventListener("click", async () => {
+  await unsubscribeNews();
   await supabase.auth.signOut();
   analyticsReset();
   if (profileDropdown) profileDropdown.hidden = true;
@@ -3847,6 +3861,7 @@ document.getElementById("acctDeleteAccountBtn")?.addEventListener("click", async
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error || "Could not delete account.");
 
+    await unsubscribeNews();
     await supabase.auth.signOut();
     analyticsReset();
     await checkAuth();
@@ -3859,6 +3874,7 @@ document.getElementById("acctDeleteAccountBtn")?.addEventListener("click", async
 });
 
 document.getElementById("acctLogoutBtn")?.addEventListener("click", async () => {
+  await unsubscribeNews();
   await supabase.auth.signOut();
   analyticsReset();
   await checkAuth();

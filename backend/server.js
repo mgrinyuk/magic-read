@@ -1,3 +1,4 @@
+import {eligible,localized,newsPush} from "./lib/news.js";
 import { registerProDecks } from "./lib/proDecks.js";
 import { segmentWords } from "./services/segmentWords.js";
 import express from "express";
@@ -167,12 +168,13 @@ function getGooglePlayPublisher() {
 // 7-day welcome-week trial: a user is treated as 'pro' if they're a paid pro OR
 // still inside their trial window. Use this everywhere instead of reading
 // profiles.plan directly.
-async function getUserPlan(userId) {
+async function getUserPlan(userId, strict = false) {
   const { data: profile, error } = await supabaseAdmin
     .from("profiles")
     .select("plan, trial_ends_at, created_at, plan_ends_at, plan_provider")
     .eq("id", userId)
     .maybeSingle();
+  if (strict && (error || !profile)) throw Error("Profile unavailable");
   if (error) console.error("[Plan] profile lookup error:", error.message);
 
   const storedPlan = profile?.plan || "free";
@@ -2701,6 +2703,9 @@ function versionLessThan(a, b) {
   return false;
 }
 
+const sendNewsPush = newsPush(app,supabaseAdmin,extractUser,requireUser,id=>getUserPlan(id,true));
+const newsFields = ANNOUNCEMENT_FIELDS + ",audience,template";
+
 app.get("/api/announcements", extractUser, requireUser, async (req, res) => {
   const platform = ["ios", "android", "web"].includes(req.query.platform) ? req.query.platform : "web";
   const lang = /^[a-z]{2}$/.test(String(req.query.lang || "")) ? req.query.lang : "en";
@@ -2708,21 +2713,24 @@ app.get("/api/announcements", extractUser, requireUser, async (req, res) => {
   const platforms = ["all", platform, ...(platform === "web" ? [] : ["app"])];
   const nowIso = new Date().toISOString();
   try {
-    const { data, error } = await supabaseAdmin
-      .from("announcements")
-      .select("id, title, body, cta_label, cta_action, below_version")
-      .eq("active", true)
-      .lte("starts_at", nowIso)
+    const live = table => supabaseAdmin.from(table)
+      .select(table==="news" ? newsFields : ANNOUNCEMENT_FIELDS)
+      .eq("active", true).lte("starts_at", nowIso)
       .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
-      .in("platform", platforms)
-      .or(`ui_lang.is.null,ui_lang.eq.${lang}`)
-      .order("starts_at", { ascending: false })
-      .limit(10);
-    if (error) throw error;
-    const messages = (data || [])
-      // An update prompt only makes sense in an app whose version we know.
-      .filter((m) => !m.below_version || (platform !== "web" && version && versionLessThan(version, m.below_version)))
-      .map(({ below_version, ...m }) => m);
+      .in("platform", platforms).or(`ui_lang.is.null,ui_lang.eq.${lang}`)
+      .order("starts_at", {ascending:false});
+    const [legacy,current,profile]=await Promise.all([
+      live("announcements"),live("news"),getUserPlan(req.user.id,true)
+    ]);
+    if (legacy.error || current.error) throw legacy.error || current.error;
+    const messages=[...current.data,...legacy.data]
+      .filter(m=>eligible(m,profile))
+      .filter(m=>!m.below_version || (platform!=="web" && version && versionLessThan(version,m.below_version)))
+      .sort((a,b)=>Date.parse(b.starts_at)-Date.parse(a.starts_at)).slice(0,10)
+      .map(m=>{
+        const {id,title,body,cta_label,cta_action}=localized(m,lang);
+        return {id,title,body,cta_label,cta_action};
+      });
     res.json({ messages });
   } catch (error) {
     console.error("[announcements]", error.message || error);
@@ -2731,19 +2739,19 @@ app.get("/api/announcements", extractUser, requireUser, async (req, res) => {
 });
 
 app.get("/api/admin/announcements", requireAdmin, async (_req, res) => {
-  const { data, error } = await supabaseAdmin
-    .from("announcements")
-    .select(ANNOUNCEMENT_FIELDS)
-    .order("created_at", { ascending: false })
-    .limit(50);
-  if (error) return res.status(500).json({ error: error.message });
-  res.json({ messages: data || [] });
+  const [old,current]=await Promise.all(["announcements","news"].map(table=>
+    supabaseAdmin.from(table).select(table==="news"?newsFields:ANNOUNCEMENT_FIELDS)
+      .order("created_at",{ascending:false}).limit(50)));
+  if(old.error || current.error) return res.status(500).json({error:"Could not load announcements"});
+  const messages=[...current.data,...old.data].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,50);
+  res.json({messages});
 });
 
-app.post("/api/admin/announcements", requireAdmin, async (req, res) => {
+app.post("/api/admin/news", requireAdmin, async (req, res) => {
   const b = req.body || {};
   const clean = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
   const row = {
+    audience: clean(b.audience) || "all",
     title: clean(b.title),
     body: clean(b.body) || "",
     cta_label: clean(b.cta_label),
@@ -2753,21 +2761,26 @@ app.post("/api/admin/announcements", requireAdmin, async (req, res) => {
     below_version: clean(b.below_version),
     ends_at: clean(b.ends_at),
   };
+  if (row.ends_at && !(Date.parse(row.ends_at)>Date.now())) return res.status(400).json({error:"Choose a future end date."});
+  if (b.push && (!["web","all"].includes(row.platform) || row.below_version || row.cta_action==="update"))
+    return res.status(400).json({error:"Web push requires Website or Everyone, without app version or store actions."});
   if (!row.title) return res.status(400).json({ error: "A title is required." });
   if (row.cta_action && !row.cta_label) return res.status(400).json({ error: "A button needs a label." });
   // The database checks the rest (allowed values, lengths, version format).
-  const { data, error } = await supabaseAdmin.from("announcements").insert(row).select(ANNOUNCEMENT_FIELDS).single();
+  const { data, error } = await supabaseAdmin.from("news").insert(row).select(newsFields).single();
   if (error) return res.status(400).json({ error: error.message });
-  res.json({ message: data });
+  const push=b.push===true ? await sendNewsPush(data).catch(()=>({incomplete:true})) : null;
+  res.json({ message:data, push });
 });
 
 app.patch("/api/admin/announcements/:id", requireAdmin, async (req, res) => {
   if (typeof req.body?.active !== "boolean") return res.status(400).json({ error: "Send { active: true|false }." });
+  const current=req.body.source==="news";
   const { data, error } = await supabaseAdmin
-    .from("announcements")
+    .from(current?"news":"announcements")
     .update({ active: req.body.active })
     .eq("id", req.params.id)
-    .select(ANNOUNCEMENT_FIELDS)
+    .select(current?newsFields:ANNOUNCEMENT_FIELDS)
     .single();
   if (error) return res.status(400).json({ error: error.message });
   res.json({ message: data });

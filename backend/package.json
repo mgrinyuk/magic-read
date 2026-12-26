@@ -25,6 +25,7 @@
     "pdfkit": "^0.18.0",
     "pinyin-pro": "^3.28.0",
     "stripe": "^22.0.0",
-    "wanakana": "^5.3.1"
+    "wanakana": "^5.3.1",
+    "web-push": "^3.6.7"
   }
 }
