@@ -8,6 +8,7 @@ const labels = {
   fr: ["Écrire","Voir","Tracer","Écrire","Suivant","Écouter","Retour","Recommencer","Indisponible","Réessaie"],
   ja: ["書く","見る","なぞる","書く","次へ","聞く","前へ","やり直す","データなし","もう一度"]
 };
+export const writingLabels = () => labels[localStorage.getItem("magicread_ui_lang")] || labels.en;
 const el = id => document.getElementById("hw" + id);
 let writer, data, block, blockId, revision = 0, mode = 1, position = 0, lastCard;
 
@@ -80,10 +81,11 @@ function choice(text, selected, action) {
   return b;
 }
 
-export function writingPanel(cards, active, index, api) {
-  const tab = document.querySelector('[data-fc-mode="write"]');
+export function writingPanel(cards, active, index, api, sharedTab = null) {
+  const tab = sharedTab || document.querySelector('[data-fc-mode="write"]');
   const panel = document.getElementById("fcWritePanel");
-  const t = labels[localStorage.getItem("magicread_ui_lang")] || labels.en;
+  if (!sharedTab && panel.closest("dialog.pro-deck")) return active === "write";
+  const t = writingLabels();
   tab.textContent = t[0];
   tab.hidden = !cards.some(card => hanSide(card, api));
   if (active !== "write" || tab.hidden) {
@@ -110,7 +112,7 @@ export function writingPanel(cards, active, index, api) {
     el("Pinyin").textContent = card.pinyin || "";
     el("Meaning").textContent = api.cardSpeechText(card,side === "term" ? "definition" : "term");
     el("Audio").ariaLabel = t[5];
-    el("Audio").onclick = () => api.speak(chars.join(""));
+    el("Audio").onclick = () => api.speak(chars.join(""), card, side);
     el("Chars").replaceChildren(...chars.map((c,j) => choice(mode === 2 ? j+1 : c,j === position,() => {
       position = j; render();
     })));

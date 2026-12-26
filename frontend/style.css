@@ -5,6 +5,8 @@
   --surface:      #FFFFFF;
   --surface-2:    #F1F2F8;
   --accent:       #E5267E;
+  --button-fill: var(--primary);
+  --button-ink: #fff;
   --primary:      #E5267E;
   --primary-soft: #FF4D9D;
   --primary-rgb:  229, 38, 126;
@@ -44,6 +46,8 @@
 :root[data-theme="yellow"] {
   --bg: #FFFFFF;
   --accent: #FFD000;
+  --button-fill: var(--accent);
+  --button-ink: var(--text);
   --yellow: #FFD000;
   --primary: var(--text);
   --primary-soft: #49405F;
@@ -7358,26 +7362,6 @@ body {
    Free plan: PRO tags on the tabs whose features need Pro, and the one-time
    "free plan has changed" notice.
 ----------------------------- */
-body.plan-free .sonic-tab[data-tab="speak"],
-body.plan-free .sonic-tab[data-tab="video"] {
-  position: relative;
-}
-body.plan-free .sonic-tab[data-tab="speak"]::after,
-body.plan-free .sonic-tab[data-tab="video"]::after {
-  content: "PRO";
-  position: absolute;
-  top: 0;
-  right: 0;
-  padding: 1px 4px;
-  border-radius: 5px;
-  background: linear-gradient(95deg, var(--primary), var(--primary-soft));
-  color: #fff;
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1.3;
-  pointer-events: none;
-}
 .plan-change-list {
   display: grid;
   gap: 10px;
@@ -8589,26 +8573,31 @@ body.fc-focus #screen-flashcards .flashcard-card:not(.show-both) .flashcard-face
   body.fc-focus #screen-flashcards .fc-audio-row button { padding-inline: 9px; }
 }
 
-/* Keep the reading surface white and use dark lettering on sunny controls. */
-:root[data-theme="yellow"] .brand-mark {
-  background: var(--accent);
+/* Shared theme accents. Yellow needs dark ink on filled controls. */
+.brand-mark, :is(.primary-btn, .game-nav-btn-primary) {
+  background: var(--button-fill);
+  color: var(--button-ink);
 }
-:root[data-theme="yellow"] .brand-mark svg {
-  fill: var(--text);
+.brand-mark svg { fill: var(--button-ink); }
+:is(.primary-btn,.game-nav-btn-primary):hover { background:var(--text); color:white; box-shadow:var(--shadow-pop); }
+#screen-flashcards :is(.flashcard-arrow, .flashcard-play-btn, #flashcardSlowBtn) {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--primary);
 }
-:root[data-theme="yellow"] :is(.primary-btn, .game-nav-btn-primary),
-:root[data-theme="yellow"] #screen-flashcards :is(.flashcard-arrow, .flashcard-play-btn, #flashcardSlowBtn) {
-  background: var(--accent);
-  border-color: #F5BF00;
-  color: var(--text);
+#screen-flashcards .flashcard-play-btn svg { stroke: currentColor; }
+#screen-flashcards #flashcardSlowBtn.is-active {
+  background: var(--button-fill);
+  color: var(--button-ink);
 }
-:root[data-theme="yellow"] #screen-flashcards .flashcard-play-btn svg {
-  stroke: currentColor;
+.whats-new-art { background:rgba(var(--primary-rgb),.08); }
+.writing-sample {
+  display:grid; place-items:center; width:112px; aspect-ratio:1;
+  border:1px solid var(--border); border-radius:16px; font-size:76px;
+  color:var(--primary); background:var(--surface); box-shadow:var(--shadow-soft);
 }
-:root[data-theme="yellow"] #screen-flashcards #flashcardSlowBtn.is-active {
-  background: var(--text);
-  color: var(--accent);
-}
+.whats-new-copy :is(.whats-new-intro,.whats-new-feature p) { color:var(--text-soft) !important; }
+dialog.pro-deck #fcWritePanel:not([hidden]) { grid-template-columns:minmax(0,1fr); margin-top:12px; }
 
 /* Chinese handwriting practice */
 #fcWritePanel:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
@@ -8634,8 +8623,7 @@ body.fc-focus #screen-flashcards .flashcard-card:not(.show-both) .flashcard-face
 .hw-actions,#hwModes,.hw-grid { width:min(100%,400px); }
 #hwModes { background:var(--surface-2); border-radius:24px; padding:4px; gap:2px; }
 #hwModes button { flex:1; background:transparent; border:none; font-size:14px; padding:4px; border-radius:22px; }
-#hwModes button[aria-pressed=true],#fcWritePanel #hwNext { background:var(--primary); color:white; }
-:root[data-theme="yellow"] :is(#hwModes button[aria-pressed=true],#fcWritePanel #hwNext,#fcModeTabs .fc-mode-tab.on) { background:var(--accent); color:var(--text); }
+#hwModes button[aria-pressed=true], #fcWritePanel #hwNext { background:var(--button-fill); color:var(--button-ink); }
 .hw-grid { position:relative; aspect-ratio:1; border:1px solid var(--border); border-radius:16px; background:white; }
 .hw-grid > svg { position:absolute; inset:0; width:100%; height:100%; }
 #hwCanvas { touch-action:none; user-select:none; -webkit-user-select:none; }

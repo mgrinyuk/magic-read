@@ -1,4 +1,4 @@
-export function setupProDecks({api, request, esc, texts, url, copy, paid, deck, ordinary,
+export function setupProDecks({writing, api, request, esc, texts, url, copy, paid, deck, ordinary,
   session, clear, login, stop, play, speak, definition, upgrade}) {
   const language = () => localStorage.getItem("magicread_ui_lang") || "en";
   const l = (ru,en,zh) => language()==="ru" ? ru : language()==="zh" ? zh : en;
@@ -119,9 +119,9 @@ export function setupProDecks({api, request, esc, texts, url, copy, paid, deck, 
       if(link.owner){clear();return manage();}
       const nick=localStorage.getItem("pd-name:"+user?.id)||"";
       view.innerHTML=`<strong>${esc(link.name)}</strong><p>${esc(until(link))}</p>
-        <p>${l("В этой колоде доступны просмотр, тренировка, проверка и произношение. Автор увидит твой псевдоним.",
-        "Browse, Learn, Check and Speak in this deck. The owner will see your nickname.",
-        "可浏览、学习、测验和练习口语。分享者将看到你的昵称。")}</p>
+        <p>${l("В этой колоде доступны просмотр, тренировка, проверка и произношение. Для китайских иероглифов есть тренировка письма. Автор увидит твой псевдоним.",
+        "Browse, Learn, Check and Speak in this deck. You can also practice writing Chinese characters. The owner will see your nickname.",
+        "可浏览、学习、测验和练习口语，还可以练习写汉字。分享者将看到你的昵称。")}</p>
         ${user?'<input class="auth-input" maxlength="60" placeholder="'+l("Твой псевдоним","Nickname","昵称")+'" value="'+esc(nick)+'">':''}
         <button class="primary-btn">${user?l("Начать","Start","开始"):l("Войти бесплатно","Sign in for free","免费登录")}</button>`;
       bind("button",async()=>{
@@ -144,7 +144,20 @@ export function setupProDecks({api, request, esc, texts, url, copy, paid, deck, 
     const t=texts();
     d.querySelector("h2").textContent=link.name;
     let index=0,mode="browse",version=0;
-    const finish=()=>{clearInterval(timer);stop();version++;view.textContent=l("Доступ завершён","Access ended","权限已结束");};
+    // Keep a single handwriting canvas and restore its original location on exit.
+    const panel=document.getElementById("fcWritePanel");
+    const anchor=document.createComment("writing panel");
+    const canWrite=writing.available(cards);
+    function releasePanel() {
+      if (!anchor.parentNode) return;
+      anchor.replaceWith(panel);
+      writing.render([], "browse", 0, null, null, d.querySelector("#pd-write"));
+      panel.querySelectorAll("button").forEach(b=>{ b.onclick=null; });
+      for (const id of ["hwWord","hwMeaning","hwPinyin","hwChars"]) panel.querySelector("#"+id).textContent="";
+      writing.restore();
+    }
+    d.addEventListener("close",releasePanel);
+    const finish=()=>{releasePanel();clearInterval(timer);stop();version++;view.textContent=l("Доступ завершён","Access ended","权限已结束");};
     const check=async()=>{
       try {
         if ((await session())?.id!==userId) return finish();
@@ -163,6 +176,7 @@ export function setupProDecks({api, request, esc, texts, url, copy, paid, deck, 
       if(link.expires_at && Date.parse(link.expires_at)<=Date.now())return finish();
       stop();
       notice("");
+      releasePanel();
       const turn=++version;
       const card=cards[index];
       if(!card){view.textContent=t.noCardsInDeck;return;}
@@ -175,6 +189,7 @@ export function setupProDecks({api, request, esc, texts, url, copy, paid, deck, 
       const pos=Math.floor(Math.random()*options.length);
       [options[0],options[pos]]=[options[pos],options[0]];
       const tabs={browse:t.fcBrowse||"Browse",learn:t.fcLearnTab,check:t.fcCheckTab,speak:t.fcSpeakTab};
+      if(canWrite) tabs.write=writing.label();
       view.innerHTML=`<div class="pd-row">${Object.entries(tabs).map(([id,label])=>`<button id="pd-${id}" aria-pressed="${mode===id}" class="ghost-btn">${esc(label)}</button>`).join("")}</div>
         <article class="pd-card">
           ${mode!=="check"?`<strong>${term}</strong><small>${esc(card.pinyin||"")}</small>`:""}
@@ -189,6 +204,14 @@ export function setupProDecks({api, request, esc, texts, url, copy, paid, deck, 
         ${mode==="speak"?`<button class="primary-btn" id="record">🎙 ${esc(t.fcSpeakTab)}</button><div id="result"></div>`:""}
         <div class="pd-row"><button class="ghost-btn" id="prev">‹</button>${index+1} / ${cards.length}<button class="ghost-btn" id="next">${esc(t.next)} ›</button></div>`;
       for(const id of Object.keys(tabs))bind("#pd-"+id,()=>{mode=id;draw();});
+      if(mode==="write") {
+        panel.before(anchor);
+        view.replaceChildren(view.firstElementChild,panel);
+        writing.render(cards,mode,index,i=>{index=i;},(_,selected,side)=>
+          play(selected,side,api+path+"/"+encodeURIComponent(selected.id)).catch(()=>notice(failure())),
+          view.querySelector("#pd-write"));
+        return;
+      }
       for(const side of ["term","definition"])bind("#pd-"+side,()=>play(card,side,base));
       options.forEach((v,i)=>bind("#option"+i,()=>notice(v===answer?"✓ "+answer:"✗ "+answer)));
       bind("#grade",()=>notice((normalize(view.querySelector("input").value)===normalize(card.word)?"✓ ":"✗ ")+card.word));

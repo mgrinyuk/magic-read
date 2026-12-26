@@ -97,22 +97,16 @@ const supabaseAdmin = process.env.SUPABASE_SERVICE_ROLE_KEY
 // --- Azure Speech (pronunciation assessment) config ---
 const AZURE_SPEECH_KEY = process.env.AZURE_SPEECH_KEY;
 const AZURE_SPEECH_REGION = process.env.AZURE_SPEECH_REGION;
-// --- Free-plan limits (Pro & welcome-week trial users are unlimited) ---
-// All overridable via env vars; defaults match the plan definition.
-// Free plan (after the Pro trial): one text a day with listening, translations
-// and reading exercises. Speaking practice, videos, flashcards and saved texts
-// are Pro. Fixed in code on purpose, so an old env override (3 texts a day,
-// 20 checks) can't quietly bring back the previous plan. The database triggers
-// in 14-free-plan-v2.sql mirror these numbers.
-const FREE_DAILY_PRONUNCIATION_LIMIT = 0;
+// Fixed Free limits mirror 21-free-plan.sql.
+const FREE_DAILY_PRONUNCIATION_LIMIT = 5;
 // Ceiling on a trial day's speaking. Chosen from the real distribution — median
 // 10 a day, ninetieth percentile 52 — so ordinary practice never meets it; it
 // only catches the outliers, one of which reached 401 in a single day.
 const TRIAL_DAILY_PRONUNCIATION_LIMIT = Number(process.env.TRIAL_DAILY_PRONUNCIATION_LIMIT || 300);
-const FREE_DAILY_TEXT_LIMIT = 1;
-const FREE_MAX_SAVED_TEXTS = 0;
-const FREE_MAX_DECKS = 1; // the default deck every account gets
-const FREE_MAX_CARDS = 0;
+const FREE_DAILY_TEXT_LIMIT = 2;
+const FREE_MAX_SAVED_TEXTS = 3;
+const FREE_MAX_DECKS = 2;
+const FREE_MAX_CARDS = 50;
 const FREE_VIDEO_TRIAL_LIMIT = Number(process.env.FREE_VIDEO_TRIAL_LIMIT || 3);
 // Abuse caps for third-party-billed APIs (Google TTS / Translate). Generous on
 // purpose: normal free-tier app usage stays far below them; they only stop
@@ -702,10 +696,6 @@ const imageSearchLimiter = rateLimit({
 
 app.get("/api/image-search", imageSearchLimiter, extractUser, requireUser, async (req, res) => {
   try {
-    if ((await getUserPlan(req.user.id)).effectivePlan !== "pro") {
-      return res.status(403).json({ error: "Card pictures are a Pro feature.", code: "PRO_FEATURE" });
-    }
-
     const query = String(req.query.q || "").trim().slice(0, 100);
     if (!query) return res.status(400).json({ error: "Search term is required" });
 
@@ -1765,7 +1755,9 @@ app.get("/api/my-plan", extractUser, requireUser, async (req, res) => {
 
     const [textRes, pronRes, statsRes, videoRes] = await Promise.all([
       supabaseAdmin.from("text_processing_usage").select("count").eq("user_id", userId).eq("day", day).maybeSingle(),
-      supabaseAdmin.from("pronunciation_usage").select("count").eq("user_id", userId).eq("day", day).maybeSingle(),
+      effectivePlan === "free"
+        ? supabaseAdmin.from("free_media_usage").select("count:checks").eq("user_id",userId).eq("speech_day",day).maybeSingle()
+        : supabaseAdmin.from("pronunciation_usage").select("count").eq("user_id", userId).eq("day", day).maybeSingle(),
       supabaseAdmin.from("user_stats").select("words_read,words_spoken,words_practiced,current_streak,last_active_date").eq("user_id", userId).maybeSingle(),
       supabaseAdmin.from("video_usage").select("opens").eq("user_id", userId).maybeSingle()
     ]);
@@ -1800,7 +1792,7 @@ app.get("/api/my-plan", extractUser, requireUser, async (req, res) => {
         savedTexts: FREE_MAX_SAVED_TEXTS,
         decks: FREE_MAX_DECKS,
         cards: FREE_MAX_CARDS,
-        videosPerTrial: FREE_VIDEO_TRIAL_LIMIT
+        videosPerTrial: FREE_VIDEO_TRIAL_LIMIT, videosPerWeek: 1
       }
     });
   } catch (error) {
@@ -1900,6 +1892,22 @@ async function enrichCaptionLines(rawLines, actualLang, targetLang) {
   });
 }
 
+async function claimFreeMedia(uid, video = null) {
+  const { data, error } = await supabaseAdmin.rpc("claim_free_media", { uid, video });
+  if (error) throw error;
+  return data === true;
+}
+
+async function allowWeeklyVideo(userId, videoId, res) {
+  if (typeof videoId !== "string" || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+    res.status(400).json({ error: "Invalid videoId" });
+    return false;
+  }
+  if (await claimFreeMedia(userId, videoId)) return true;
+  res.status(429).json({ code: "VIDEO_QUOTA_EXCEEDED", limit: 1, error: "One distinct video per week" });
+  return false;
+}
+
 app.get("/api/video-captions", extractUser, requireUser, async (req, res) => {
   const { videoId, lang, targetLang = "en" } = req.query;
 
@@ -1917,10 +1925,9 @@ app.get("/api/video-captions", extractUser, requireUser, async (req, res) => {
   // quota check has already counted this open for trial users.
   try {
     const { plan, trialActive } = await getUserPlan(req.user.id);
-    if (plan !== "pro") {
-      if (!trialActive) {
-        return res.status(403).json({ error: "Videos are a Pro feature.", code: "VIDEO_QUOTA_EXCEEDED" });
-      }
+    if (plan !== "pro" && !trialActive) {
+      if (!await allowWeeklyVideo(req.user.id, videoId, res)) return;
+    } else if (trialActive) {
       const { data: usageRow } = await supabaseAdmin
         .from("video_usage")
         .select("opens")
@@ -1932,6 +1939,7 @@ app.get("/api/video-captions", extractUser, requireUser, async (req, res) => {
     }
   } catch (entitlementErr) {
     console.error("[Captions] entitlement check error:", entitlementErr.message);
+    return res.status(503).json({error:"Video quota unavailable"});
   }
 
   try {
@@ -2066,7 +2074,7 @@ app.post("/api/check-text-quota", extractUser, requireUser, async (req, res) => 
 
     if (!decision.allowed) {
       return res.status(429).json({
-        error: `The free plan includes ${FREE_DAILY_TEXT_LIMIT} text a day. Upgrade to Pro for unlimited texts.`,
+        error: `The free plan includes ${FREE_DAILY_TEXT_LIMIT} texts a day. Upgrade to Pro for unlimited texts.`,
         code: "TEXT_QUOTA_EXCEEDED",
         used: decision.used,
         limit: FREE_DAILY_TEXT_LIMIT
@@ -2090,8 +2098,7 @@ app.post("/api/check-text-quota", extractUser, requireUser, async (req, res) => 
   }
 });
 
-// Lifetime video open counter. Trial users get FREE_VIDEO_TRIAL_LIMIT total opens;
-// paid Pro users are unlimited; free users with an expired trial are blocked entirely.
+// Free gets one distinct video per UTC week, trial keeps its lifetime counter.
 app.post("/api/check-video-quota", extractUser, requireUser, async (req, res) => {
   try {
     const userId = req.user.id;
@@ -2111,14 +2118,10 @@ app.post("/api/check-video-quota", extractUser, requireUser, async (req, res) =>
       return res.json({ allowed: true });
     }
 
-    // Trial expired (free user, no active trial) — Videos are Pro-only.
     if (!trialActive) {
-      return res.status(429).json({
-        error: "Videos are a Pro feature.",
-        code: "VIDEO_QUOTA_EXCEEDED",
-        used: null,
-        limit: FREE_VIDEO_TRIAL_LIMIT
-      });
+      // Older clients send no ID. The captions endpoint enforces the same quota.
+      if (req.body?.videoId != null && !await allowWeeklyVideo(userId, req.body.videoId, res)) return;
+      return res.json({ allowed: true, limit: 1 });
     }
 
     // Active trial — check lifetime counter.
@@ -2168,7 +2171,7 @@ app.post("/api/check-save-text-quota", extractUser, requireUser, async (req, res
     const used = count || 0;
     if (used >= FREE_MAX_SAVED_TEXTS) {
       return res.status(429).json({
-        error: `Saving texts is a Pro feature.`,
+        error: `Saved text limit reached.`,
         code: "SAVE_TEXT_QUOTA_EXCEEDED",
         used,
         limit: FREE_MAX_SAVED_TEXTS
@@ -2211,7 +2214,7 @@ app.post("/api/check-deck-quota", extractUser, requireUser, async (req, res) => 
 
     if (intent !== "add-card" && (deckCount || 0) >= FREE_MAX_DECKS) {
       return res.status(429).json({
-        error: `Flashcard decks are a Pro feature.`,
+        error: `Deck limit reached.`,
         code: "DECK_QUOTA_EXCEEDED",
         used: deckCount || 0,
         limit: FREE_MAX_DECKS
@@ -2227,7 +2230,7 @@ app.post("/api/check-deck-quota", extractUser, requireUser, async (req, res) => 
 
       if ((cardCount || 0) >= FREE_MAX_CARDS) {
         return res.status(429).json({
-          error: `Saving flashcards is a Pro feature.`,
+          error: `Card limit reached.`,
           code: "CARD_QUOTA_EXCEEDED",
           used: cardCount || 0,
           limit: FREE_MAX_CARDS
@@ -2307,16 +2310,13 @@ async function serveSpeech(req, res) {
       }
     }
 
-    // Speaking practice is Pro (FREE_DAILY_PRONUNCIATION_LIMIT is 0). Every
-    // issued token is counted for Pro and trial users — record-only.
-    // Joined students on the free plan may speak on their assignment's text.
     const assignmentToken = typeof req.query.assignment === "string" ? req.query.assignment : "";
-    if (!isPro && !req.sponsoredCard && !(assignmentToken && (await useAssignmentSpeechCheck(assignmentToken, userId)))) {
+    if (!isPro && !req.sponsoredCard &&
+        !(assignmentToken && await useAssignmentSpeechCheck(assignmentToken, userId)) &&
+        !await claimFreeMedia(userId)) {
       return res.status(429).json({
-        error: "Speaking practice is a Pro feature.",
-        code: "QUOTA_EXCEEDED",
-        used: 0,
-        limit: FREE_DAILY_PRONUNCIATION_LIMIT
+        error: "Daily pronunciation limit reached", code: "QUOTA_EXCEEDED",
+        used: FREE_DAILY_PRONUNCIATION_LIMIT, limit: FREE_DAILY_PRONUNCIATION_LIMIT
       });
     }
 
@@ -3688,6 +3688,7 @@ app.post("/api/shared-decks/:token/import", extractUser, requireUser, deckImport
     if (cardsError) throw cardsError;
 
     const { effectivePlan } = await getUserPlan(userId);
+    if (effectivePlan !== "pro") return res.status(403).json({code:"PRO_FEATURE", error:"Deck import requires Pro"});
     const [decksResult, cardsResult] = await Promise.all([
       supabaseAdmin.from("flashcard_decks").select("id", { count: "exact", head: true }).eq("user_id", userId),
       supabaseAdmin.from("flashcards").select("id", { count: "exact", head: true }).eq("user_id", userId)
@@ -3706,8 +3707,8 @@ app.post("/api/shared-decks/:token/import", extractUser, requireUser, deckImport
     if (!plan.allowed) {
       return res.status(429).json({
         error: plan.code === "DECK_QUOTA_EXCEEDED"
-          ? `Flashcard decks are a Pro feature.`
-          : `Saving flashcards is a Pro feature.`,
+          ? `Deck limit reached.`
+          : `Card limit reached.`,
         code: plan.code
       });
     }

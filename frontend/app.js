@@ -1,7 +1,7 @@
-import { writingPanel } from "./writing.js";
-import { setupProDecks } from "./pro-decks.js?v=20261218.1";
+import { writingPanel, hanSide, writingLabels } from "./writing.js?v=20261226.6";
+import { setupProDecks } from "./pro-decks.js?v=20261226.6";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
-import { UI_TEXT } from "./ui-text.js?v=20261226.2";
+import { UI_TEXT } from "./ui-text.js?v=20261226.6";
 import { getModeCopy } from "./mode-copy.js?v=20260618.2";
 import {
   assessPronunciation,
@@ -897,7 +897,7 @@ let userPlan = {
   wordsPracticed: 0,
   currentStreak: 0,
   lastActiveDate: null,
-  limits: { textPerDay: 1, pronunciationPerDay: 0, savedTexts: 0, decks: 1, cards: 0, videosPerTrial: 3 }
+  limits: { textPerDay: 2, pronunciationPerDay: 5, savedTexts: 3, decks: 2, cards: 50, videosPerWeek: 1, videosPerTrial: 3 }
 };
 
 const GUEST_PLAN = { ...userPlan };
@@ -1147,10 +1147,7 @@ function saveProgress(activity, itemId, position, title) {
 
 /* -----------------------------
    FREE PLAN (after the Pro trial)
-   One text a day with listening, translations and reading exercises.
-   Speaking practice, videos, flashcards and saved texts are Pro. The server
-   enforces every rule; these checks only show the upgrade screen before a
-   blocked action starts.
+   See /api/my-plan and 21-free-plan.sql for limits.
 ----------------------------- */
 
 // False until /api/my-plan has answered, so a Pro user is never shown the
@@ -1180,7 +1177,7 @@ function textKeyFor(text) {
   return hash(1) + hash(2);
 }
 
-// Claims a text open with the server: free users get one text a day, Pro and
+// Claims a text open with the server: free users get two distinct texts a day, Pro and
 // trial opens are just recorded. Shows the upgrade screen and returns false
 // when the day's free text is used up.
 async function claimTextOpen(text) {
@@ -1249,10 +1246,10 @@ function maybeShowFreePlanNotice() {
 // "What's new", once per device per release, for accounts that existed
 // before the release (new users get the tour instead). Bump WHATS_NEW_ID and
 // the whatsNew* texts for the next announcement.
-const WHATS_NEW_ID = "2026-12-card-customization-v1";
+const WHATS_NEW_ID = "2026-12-hanzi-write-v1";
 function maybeShowWhatsNew() {
   const created = userPlan.accountCreatedAt ? new Date(userPlan.accountCreatedAt) : null;
-  if (!created || !(created < new Date("2026-12-06T00:00:00Z"))) return;
+  if (!created || !(created < new Date("2026-12-27T00:00:00Z"))) return;
   const seenKey = `magicread_whats_new_${WHATS_NEW_ID}`;
   try {
     if (localStorage.getItem(seenKey)) return;
@@ -1271,35 +1268,20 @@ function maybeShowWhatsNew() {
   overlay.innerHTML = `
     <div class="modal-box whats-new-dialog" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle" aria-describedby="whatsNewIntro">
       <div class="whats-new-art" aria-hidden="true">
-        <span class="whats-new-orbit whats-new-orbit-a"></span>
-        <span class="whats-new-orbit whats-new-orbit-b"></span>
-        <div class="whats-new-sample whats-new-sample-back"><small>${escapeHtml(t.whatsNewTermLabel || "TERM")}</small><b>你好</b></div>
-        <div class="whats-new-sample whats-new-sample-front"><small>${escapeHtml(t.whatsNewMeaningLabel || "MEANING")}</small><b>hello</b></div>
-        <span class="whats-new-badge">${escapeHtml(t.whatsNewCardsBadge || "NEW IN MAGIC READ")}</span>
+        <span class="writing-sample">永</span>
       </div>
       <div class="whats-new-copy">
         <p class="whats-new-kicker">${escapeHtml(t.whatsNewTitle)}</p>
-        <h2 id="whatsNewTitle">${escapeHtml(t.whatsNewCardsTitle || "Make Magic Read yours")}</h2>
-        <p id="whatsNewIntro" class="whats-new-intro">${escapeHtml(t.whatsNewCardsIntro || "Import and edit cards, choose an accent color, and add illustrations to help you remember.")}</p>
+        <h2 id="whatsNewTitle">${escapeHtml(t.writeNews[0])}</h2>
+        <p id="whatsNewIntro" class="whats-new-intro">${escapeHtml(t.writeNews[1])}</p>
         <div class="whats-new-features">
-          <div class="whats-new-feature">
-            <span class="whats-new-feature-mark">01</span>
-            <div><strong>${escapeHtml(t.whatsNewImportTitle || "Import terms and definitions")}</strong><p>${escapeHtml(t.whatsNewImportBody || "Paste pairs from Quizlet, separated by a tab.")}</p></div>
-          </div>
-          <div class="whats-new-feature">
-            <span class="whats-new-feature-mark whats-new-feature-mark-alt">02</span>
-            <div><strong>${escapeHtml(t.whatsNewEditTitle || "Edit any card")}</strong><p>${escapeHtml(t.whatsNewEditBody || "Update the term, meaning, or Chinese pinyin.")}</p></div>
-          </div>
-          <div class="whats-new-feature">
-            <span class="whats-new-feature-mark">03</span>
-            <div><strong>${escapeHtml(t.whatsNewThemeTitle || "Choose a color theme")}</strong><p>${escapeHtml(t.whatsNewThemeBody || "Pick pink, yellow, lilac, dark gray, blue, or green from your profile menu.")}</p></div>
-          </div>
-          <div class="whats-new-feature">
-            <span class="whats-new-feature-mark whats-new-feature-mark-alt">04</span>
-            <div><strong>${escapeHtml(t.whatsNewPictureTitle || "Add illustrations to cards")}</strong><p>${escapeHtml(t.whatsNewPictureBody || "Search Openverse illustrations alongside Pexels photos. Images stay on their original hosts.")}</p></div>
-          </div>
+          ${writingLabels().slice(1,4).map((name,i) => `
+            <div class="whats-new-feature">
+              <span class="whats-new-feature-mark">${i+1}</span>
+              <div><strong>${escapeHtml(name)}</strong><p>${escapeHtml(t.writeNews[i+2])}</p></div>
+            </div>`).join("")}
         </div>
-        <button class="modal-confirm primary-btn whats-new-cta" type="button">${escapeHtml(t.whatsNewCardsCta || "Open cards")}</button>
+        <button class="modal-confirm primary-btn whats-new-cta" type="button">${escapeHtml(t.writeNews[5])}</button>
         <button class="modal-cancel whats-new-later" type="button">${escapeHtml(t.whatsNewLater || "Maybe later")}</button>
       </div>
     </div>`;
@@ -1312,7 +1294,7 @@ function maybeShowWhatsNew() {
     overlay.remove();
     analyticsEvent("whats_new_tried", { id: WHATS_NEW_ID });
     showScreen(screenFlashcards);
-    renderFlashcards();
+    setFcMode("write");
   });
 }
 
@@ -1533,7 +1515,6 @@ function renderSpeakMeter() {
   const loggedIn = document.body.classList.contains("is-logged-in");
   const isFree = loggedIn && userPlan.effectivePlan === "free";
 
-  // Speaking is Pro now (a limit of 0): there's no daily meter to show.
   if (!isFree || !userPlan.limits.pronunciationPerDay) {
     meter.hidden = true;
     return;
@@ -1591,17 +1572,17 @@ function getUpgradeMessage(code) {
       reassurance: t.quotaTextTomorrow
     },
     SAVE_TEXT_QUOTA_EXCEEDED: {
-      title: t.quotaTextsTitle,
+      title: t.freeLimit,
       sub: fill(t.quotaSavedSub, lim.savedTexts),
       reassurance: null
     },
     DECK_QUOTA_EXCEEDED: {
-      title: t.quotaLimitTitle,
+      title: t.freeLimit,
       sub: fill(t.quotaDeckSub, lim.decks),
       reassurance: null
     },
     CARD_QUOTA_EXCEEDED: {
-      title: t.quotaLimitTitle,
+      title: t.freeLimit,
       sub: fill(t.quotaCardSub, lim.cards),
       reassurance: null
     },
@@ -1617,7 +1598,7 @@ function getUpgradeMessage(code) {
     },
     VIDEO_QUOTA_EXCEEDED: {
       title: t.quotaVideoTitle,
-      sub: fill(t.quotaVideoSub, lim.videosPerTrial),
+      sub: userPlan.trialActive ? fill(t.quotaVideoSub, lim.videosPerTrial) : t.weeklyVideo,
       reassurance: null
     },
     TTS_QUOTA_EXCEEDED: {
@@ -1660,10 +1641,10 @@ function showUpgradePrompt(code) {
         <div class="uc-row uc-head"><span></span><span>${escapeHtml(t.freeLabel)}</span><span class="uc-pro">${escapeHtml(t.proLabel)}</span></div>
         <div class="uc-row"><span>${escapeHtml(t.cmpTextsDay)}</span><span>${userPlan.limits.textPerDay}</span><span class="uc-pro">∞</span></div>
         <div class="uc-row"><span>${escapeHtml(t.cmpReadTools)}</span><span>✓</span><span class="uc-pro">✓</span></div>
-        <div class="uc-row"><span>${escapeHtml(t.cmpChecksDay)}</span><span>—</span><span class="uc-pro">✓</span></div>
-        <div class="uc-row"><span>${escapeHtml(t.cmpVideos)}</span><span>—</span><span class="uc-pro">✓</span></div>
-        <div class="uc-row"><span>${escapeHtml(t.cmpDecksCards)}</span><span>—</span><span class="uc-pro">✓</span></div>
-        <div class="uc-row"><span>${escapeHtml(t.cmpSavedTexts)}</span><span>—</span><span class="uc-pro">✓</span></div>
+        <div class="uc-row"><span>${escapeHtml(t.cmpChecksDay)}</span><span>${userPlan.limits.pronunciationPerDay}</span><span class="uc-pro">✓</span></div>
+        <div class="uc-row"><span>${escapeHtml(t.cmpVideos)}</span><span>${userPlan.limits.videosPerWeek || 1}</span><span class="uc-pro">✓</span></div>
+        <div class="uc-row"><span>${escapeHtml(t.cmpDecksCards)}</span><span>${userPlan.limits.decks} / ${userPlan.limits.cards}</span><span class="uc-pro">✓</span></div>
+        <div class="uc-row"><span>${escapeHtml(t.cmpSavedTexts)}</span><span>${userPlan.limits.savedTexts}</span><span class="uc-pro">✓</span></div>
       </div>
       <div class="upgrade-modal-plans">
         <button class="upgrade-plan-btn" data-price-type="annual" type="button">
@@ -1710,7 +1691,7 @@ function showUpgradePrompt(code) {
 // Gate deck/card creation. intent: 'new-deck' | 'add-card'. Returns true if
 // allowed; shows an inline upgrade prompt and returns false if blocked.
 // `word` lets the server allow a free student to keep a word from a text their
-// teacher assigned; without it the free plan refuses every card.
+// teacher assigned even at the personal card limit.
 async function checkDeckQuota(intent, targetEl, word) {
   const { data: sess } = await supabase.auth.getSession();
   if (!sess.session) return true; // decks require login elsewhere
@@ -5055,12 +5036,6 @@ async function startReadingFromText(text) {
   }
 
   // Every way into the reader or speaking practice comes through here.
-  // Speaking is Pro: stop before the day's free text is used up on it.
-  if (appMode === "pronunciation" && isOnFreePlan()) {
-    hideMagicLoadingOverlay();
-    showUpgradePrompt("QUOTA_EXCEEDED");
-    return false;
-  }
   if (!(await claimTextOpen(cleanText))) {
     hideMagicLoadingOverlay();
     return false;
@@ -6127,11 +6102,6 @@ function rdOfferSpeaking() {
 
 function rdStartSpeaking() {
   if (!R.sentences.length) return;
-  if (isOnFreePlan() && !assignmentForText(R.text)) {
-    rdCloseSheet();
-    showUpgradePrompt("QUOTA_EXCEEDED");
-    return;
-  }
   rdStopPlay();
   rdCloseSheet();
   appMode = "pronunciation";
@@ -9575,7 +9545,7 @@ async function searchCardPictures(term, source = cardPictureSource) {
     if (id !== pictureSearchId || source !== cardPictureSource) return;
 
     if (res.status === 403) {
-      setPicStatus(data.error || "Card pictures are a Pro feature.");
+      setPicStatus(data.error || "Picture search failed.");
       return;
     }
     if (!res.ok) {
@@ -10248,7 +10218,7 @@ async function editCurrentFlashcard() {
 }
 
 async function importWords() {
-  if (isOnFreePlan()) { showUpgradePrompt("CARD_QUOTA_EXCEEDED"); return; }
+  if (isOnFreePlan()) { showUpgradePrompt("PRO_FEATURE"); return; }
   const t = getT();
 
   const lang = sourceLangSelect.value;
@@ -10578,6 +10548,16 @@ document.getElementById("flashcardClearBtn")?.addEventListener("click", clearFla
 document.getElementById("flashcardNewDeckBtn")?.addEventListener("click", createDeck);
 document.getElementById("flashcardDeleteDeckBtn")?.addEventListener("click", deleteCurrentDeck);
 const proDeckUI = setupProDecks({
+  writing: {
+    restore: () => { if (fcMode === "write") renderFlashcards(); },
+    label: () => writingLabels()[0],
+    available: cards => cards.some(card => hanSide(card, {sideText, sideKey})),
+    render(cards, mode, index, select, speak, tab) {
+      return writingPanel(cards, mode, index, {
+        sideText, sideKey, cardSpeechText, spokenSideText, select, speak, stop: stopAllTTS
+      }, tab);
+    }
+  },
   api: API_BASE + "/api/pro-decks", request: fetchWithAuth, esc: escapeHtml, texts: getT,
   url: token => new URL("/?deck=" + encodeURIComponent(token), sharedDeckUrl(token)).href,
   copy: copyTextToClipboard, paid: isPaidProUser, deck: getCurrentDeck, ordinary: shareCurrentDeck,
@@ -10882,7 +10862,6 @@ document.getElementById("flashcardDeckSelect")?.addEventListener("change", async
 });
 
 document.getElementById("flashcardSpeakEasyBtn")?.addEventListener("click", () => {
-  if (isOnFreePlan()) { showUpgradePrompt("QUOTA_EXCEEDED"); return; }
   if (!getCurrentCards().length) { showToast(getT().noCardsInDeck, "error"); return; }
   fcMode = "browse";
   flashcardSpeakingMode = "easy";
@@ -10894,7 +10873,6 @@ document.getElementById("flashcardSpeakEasyBtn")?.addEventListener("click", () =
 });
 
 document.getElementById("flashcardSpeakHardBtn")?.addEventListener("click", () => {
-  if (isOnFreePlan()) { showUpgradePrompt("QUOTA_EXCEEDED"); return; }
   if (!getCurrentCards().length) { showToast(getT().noCardsInDeck, "error"); return; }
   fcMode = "browse";
   flashcardSpeakingMode = "hard";
@@ -11027,17 +11005,11 @@ document.querySelector(".fc-card-tools")?.addEventListener("click", (e) => e.sto
 document.querySelectorAll(".fc-mode-tab").forEach(btn => btn.addEventListener("click", () => {
   const mode = btn.dataset.fcMode;
   if (mode === fcMode) return;
-  // Free plan: cards can be browsed; Learn and Check review are Pro.
-  if ((mode === "learn" || mode === "check") && isOnFreePlan()) {
-    showUpgradePrompt("CARD_REVIEW_PRO");
-    return;
-  }
   if (mode === "learn" && (getCurrentDeck()?.cards.length || 0) < FC_LEARN_MIN_CARDS) {
     showToast(getT().learnLocked, "info");
     return;
   }
   if (mode === "speak") {
-    if (isOnFreePlan()) { showUpgradePrompt("QUOTA_EXCEEDED"); return; }
     if (!getCurrentCards().length) { showToast(getT().noCardsInDeck, "error"); return; }
   }
   if (mode === "check" && !(getCurrentDeck()?.cards.length)) {
@@ -11337,7 +11309,6 @@ function tgRenderHome(loading = false) {
 
 function tgStart(mode) {
   // Listening is free; scored speaking uses an Azure check per word, so Pro.
-  if (mode === "say" && isOnFreePlan()) { showUpgradePrompt("QUOTA_EXCEEDED"); return; }
   const items = tgPickSession(mode);
   if (!items.length) return;
   tg = { mode, items, idx: 0, total: items.length, correct: 0, scores: [], retried: new Set(), picks: [], checked: false, result: null, busy: false };
@@ -12517,10 +12488,10 @@ function renderVidFreeChip() {
   chip.hidden = false;
 }
 
-async function checkVideoQuota() {
+async function checkVideoQuota(videoId) {
   if (!document.body.classList.contains("is-logged-in")) return true;
   try {
-    const res  = await fetchWithAuth(`${API_BASE}/api/check-video-quota`, { method: "POST" });
+    const res  = await fetchWithAuth(`${API_BASE}/api/check-video-quota`, { method: "POST", headers: {"Content-Type":"application/json"}, body:JSON.stringify({videoId}) });
     const data = await res.json();
     if (!res.ok) {
       showUpgradePrompt(data.code || "VIDEO_QUOTA_EXCEEDED");
@@ -12535,7 +12506,7 @@ async function checkVideoQuota() {
 }
 
 async function loadVideoById(videoId) {
-  const allowed = await checkVideoQuota();
+  const allowed = await checkVideoQuota(videoId);
   if (!allowed) return;
   currentVideoId = videoId;
 

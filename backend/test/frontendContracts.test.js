@@ -142,7 +142,7 @@ test("reader polish keeps sentence-only playback and controls", async () => {
   assert.match(app, /function rdJumpSentence\(delta\)/);
   assert.match(app, /let ttsSpeedMode = 0;/);
   assert.match(app, /return ttsSpeedMode === 2 \? 0\.75 : ttsSpeedMode === 1 \? 0\.85 : 1\.0;/);
-  assert.match(app, /showWordPopup\(el, word, sentText, "", false\)/);
+  assert.match(app, /rdShowWordSheet\(word, el\.dataset\.pinyin \|\| "", sentText\)/);
   assert.doesNotMatch(app, /playGoogleTTS\(clean, R\.lang,[\s\S]{0,180}, el\)/);
 });
 
@@ -162,4 +162,28 @@ test("reader exercises scale with sentence count up to five", async () => {
   assert.doesNotMatch(app, /function rdRenderExerciseLegacy/);
   assert.match(css, /\.rd-ex-seg\.done\s*\{\s*background: var\(--good\);/);
   assert.match(css, /\.rd-ex-seg\.active\s*\{\s*background: var\(--primary\);/);
+});
+
+test("Free limits match all eight landing translations and database caps", async () => {
+  const read = path => fs.readFile(new URL(path, import.meta.url), "utf8");
+  const server = await read("../server.js");
+  const sql = await read("../21-free-plan.sql");
+  const app = await read("../../frontend/app.js");
+  const source = await read("../../frontend/ui-text.js");
+  const { UI_TEXT } = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+  assert.equal(Object.keys(UI_TEXT).length, 8);
+  for (const t of Object.values(UI_TEXT)) {
+    for (const [field,n] of Object.entries({planFreeFeat1:2, planFreeFeat2:5, planFreeFeat3:3, planFreeVideo:1})) {
+      assert.ok(t[field].includes(String(n)), t[field]);
+    }
+    assert.match(t.planFreeFeat4,/2.*50/);
+    assert.ok(t.weeklyVideo && t.freeLimit);
+  }
+  for (const [key,n] of Object.entries({DAILY_TEXT_LIMIT:2, DAILY_PRONUNCIATION_LIMIT:5, MAX_CARDS:50, MAX_DECKS:2, MAX_SAVED_TEXTS:3})) {
+    assert.ok(server.includes(`const FREE_${key} = ${n};`));
+  }
+  assert.match(sql,/u.checks<5/);
+  assert.match(sql,/u.video_week is distinct from monday or u.video_id=video/);
+  assert.match(sql,/flashcards where user_id=new.user_id\)>=50/);
+  assert.match(app,/checkVideoQuota\(videoId\)/);
 });
