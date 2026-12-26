@@ -1,3 +1,4 @@
+import {appleAuth} from "./lib/apns.js";
 import {eligible,localized,newsPush} from "./lib/news.js";
 import { registerProDecks } from "./lib/proDecks.js";
 import { segmentWords } from "./services/segmentWords.js";
@@ -2762,6 +2763,11 @@ app.post("/api/admin/news", requireAdmin, async (req, res) => {
     ends_at: clean(b.ends_at),
   };
   if (row.ends_at && !(Date.parse(row.ends_at)>Date.now())) return res.status(400).json({error:"Choose a future end date."});
+  if (b.iosPush===true) {
+    if (!["ios","all"].includes(row.platform) || row.below_version)
+      return res.status(400).json({error:"iOS push requires iOS or Everyone without a version filter."});
+    try { appleAuth(); } catch { return res.status(503).json({error:"Check APNS_KEY_ID and apns.p8 on Render."}); }
+  }
   if (b.push && (!["web","all"].includes(row.platform) || row.below_version || row.cta_action==="update"))
     return res.status(400).json({error:"Web push requires Website or Everyone, without app version or store actions."});
   if (!row.title) return res.status(400).json({ error: "A title is required." });
@@ -2769,7 +2775,7 @@ app.post("/api/admin/news", requireAdmin, async (req, res) => {
   // The database checks the rest (allowed values, lengths, version format).
   const { data, error } = await supabaseAdmin.from("news").insert(row).select(newsFields).single();
   if (error) return res.status(400).json({ error: error.message });
-  const push=b.push===true ? await sendNewsPush(data).catch(()=>({incomplete:true})) : null;
+  const push=(b.push===true || b.iosPush===true) ? await sendNewsPush(data,{web:b.push===true,ios:b.iosPush===true}).catch(()=>({incomplete:true})) : null;
   res.json({ message:data, push });
 });
 

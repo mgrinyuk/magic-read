@@ -252,6 +252,7 @@
               </label>
             </div>
             <label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" id="msgPush"> Also send web push to opted-in browsers</label>
+            <label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" id="msgIOS"> Also send iOS push to opted-in Apple devices</label>
             <small>Push is immediate. Turning off the message later cannot recall it. Choose Website or Everyone without an app version filter.</small>
             <div class="msg-actions">
               <button class="primary" type="submit">Send message</button>
@@ -662,6 +663,7 @@
       const body = {
         audience: $("msgAudience").value,
         push: $("msgPush").checked,
+        iosPush: $("msgIOS").checked,
         title: $("msgTitle").value,
         body: $("msgBody").value,
         cta_action: action === "link" ? url : action,
@@ -671,7 +673,7 @@
         below_version: $("msgBelow").value,
         ends_at: ends ? new Date(`${ends}T23:59:59`).toISOString() : ""
       };
-      if(!confirm([body.title,$("msgAudience").selectedOptions[0].textContent,AUDIENCE[body.platform],body.ui_lang||"All languages",body.push?"Publish and send web push now?":"Publish in-app message?"].join("\n"))) return;
+      if(!confirm([body.title,$("msgAudience").selectedOptions[0].textContent,AUDIENCE[body.platform],body.ui_lang||"All languages",body.push||body.iosPush?"Publish and send push now to "+[body.push&&"Web",body.iosPush&&"iOS"].filter(Boolean).join(" + ")+"?":"Publish in-app message?"].join("\n"))) return;
       const submit=$("msgForm").querySelector('[type="submit"]');
       submit.disabled=true;
       $("msgStatus").textContent = "Sending…";

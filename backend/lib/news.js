@@ -1,3 +1,4 @@
+import {appleDevice,appleSender} from "./apns.js";
 import webpush from "web-push";
 
 const copy = {
@@ -56,17 +57,19 @@ export function newsPush(app,db,auth,requireUser,getPlan) {
   });
   app.post("/api/news/device",auth,requireUser,async(req,res)=>{
     const {endpoint,keys:deviceKeys,lang,remove}=req.body||{};
-    if(!validDevice({endpoint,keys:deviceKeys})) return res.sendStatus(400);
+    const ios=appleDevice(endpoint);
+    if(!ios && !validDevice({endpoint,keys:deviceKeys})) return res.sendStatus(400);
     const table=db.from("news_devices");
     const {error}=remove ? await table.delete().eq("endpoint",endpoint).eq("user_id",req.user.id)
-      : await table.upsert({endpoint,keys:deviceKeys,user_id:req.user.id,lang:/^[a-z]{2}$/.test(lang)?lang:"en"});
+      : await table.upsert({endpoint,keys:ios?{}:deviceKeys,user_id:req.user.id,lang:/^[a-z]{2}$/.test(lang)?lang:"en"});
     res.sendStatus(error?503:204);
   });
-  return async row=>{
-    const vapidDetails={subject:"mailto:support@magicread.app",...await keys()};
+  return async (row,{web=true,ios=false}={})=>{
+    const apple=ios?appleSender():null;
+    const vapidDetails=web && {subject:"mailto:support@magicread.app",...await keys()};
     const stats={accepted:0,failed:0};
     let cursor="";
-    while(true){
+    try { while(true){
       let q=db.from("news_devices").select("*").order("endpoint").limit(100);
       if(cursor) q=q.gt("endpoint",cursor);
       if(row.ui_lang) q=q.eq("lang",row.ui_lang);
@@ -76,19 +79,24 @@ export function newsPush(app,db,auth,requireUser,getPlan) {
       cursor=data.at(-1).endpoint;
       for(let i=0;i<data.length;i+=10) await Promise.all(data.slice(i,i+10).map(async device=>{
         try {
-          if(!validDevice(device) || !eligible(row,await getPlan(device.user_id))) return;
+          const native=appleDevice(device.endpoint);
+          if(native ? !ios : !web || !validDevice(device)) return;
+          if(!eligible(row,await getPlan(device.user_id))) return;
           const {title,body,cta_action}=localized(row,device.lang);
           const TTL=row.ends_at?Math.min(86400,Math.floor((Date.parse(row.ends_at)-Date.now())/1000)):86400;
           if(TTL<=0) return;
-          await webpush.sendNotification({endpoint:device.endpoint,keys:device.keys},JSON.stringify({id:row.id,title,body,action:cta_action}),{vapidDetails,TTL,timeout:8000});
+          if(native) await apple.send(device.endpoint,{title,body,cta_action},TTL);
+          else await webpush.sendNotification({endpoint:device.endpoint,keys:device.keys},JSON.stringify({id:row.id,title,body,action:cta_action}),{vapidDetails,TTL,timeout:8000});
           stats.accepted++;
         } catch(e){
           stats.failed++;
-          if([404,410].includes(e.statusCode)) await db.from("news_devices").delete().eq("endpoint",device.endpoint);
+          if(e.statusCode===410 || (e.statusCode===404 && !appleDevice(device.endpoint)))
+            await db.from("news_devices").delete().eq("endpoint",device.endpoint).eq("user_id",device.user_id);
         }
       }));
       if(data.length<100) break;
     }
+    } finally { apple?.close(); }
     return stats;
   };
 }
