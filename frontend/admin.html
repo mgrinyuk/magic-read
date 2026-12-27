@@ -197,6 +197,14 @@
       <div id="message" class="message" hidden></div>
       <div id="dash"></div>
 
+      <div class="card">
+        <h2>Test iOS push</h2>
+        <form id="iosTest" class="msg-form">
+          <label>Your Magic Read account email <input id="iosEmail" type="email" required></label>
+          <button type="submit">Send test to one device</button>
+          <span role="status" id="iosStatus"></span>
+        </form>
+      </div>
       <div class="section-title">Messages to users</div>
       <div class="grid2">
         <div class="card">
@@ -622,6 +630,21 @@
         cache: "no-store"
       });
     }
+
+    $("iosTest").onsubmit=async event=>{
+      event.preventDefault();
+      const email=$("iosEmail").value.trim();
+      if(!confirm("Send one iOS test notification to "+email+"?")) return;
+      const button=$("iosTest").querySelector("button");
+      button.disabled=true;
+      $("iosStatus").textContent="Sending…";
+      try {
+        const res=await adminFetch("/api/admin/test-ios",{method:"POST",body:JSON.stringify({email})});
+        const result=await res.json();
+        $("iosStatus").textContent=result.accepted?"Accepted by Apple. Check your device.":result.error||"Test failed.";
+      }catch{ $("iosStatus").textContent="Could not confirm delivery. Check server deployment."; }
+      finally{button.disabled=false;}
+    };
 
     async function loadMessages() {
       const list = $("msgList");

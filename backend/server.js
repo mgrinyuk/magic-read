@@ -1,3 +1,4 @@
+import {testApplePush} from "./lib/appleTest.js";
 import {appleAuth} from "./lib/apns.js";
 import {eligible,localized,newsPush} from "./lib/news.js";
 import { registerProDecks } from "./lib/proDecks.js";
@@ -2746,6 +2747,15 @@ app.get("/api/admin/announcements", requireAdmin, async (_req, res) => {
   if(old.error || current.error) return res.status(500).json({error:"Could not load announcements"});
   const messages=[...current.data,...old.data].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,50);
   res.json({messages});
+});
+
+app.post("/api/admin/test-ios",requireAdmin,async(req,res)=>{
+  try {
+    const result=await testApplePush(supabaseAdmin,req.body?.email);
+    res.status(result.accepted?200:400).json(result);
+  } catch(e) {
+    res.status(502).json({error:e.statusCode?"Apple rejected the test (HTTP "+e.statusCode+").":"Check Render APNS_KEY_ID, apns.p8 and database connection."});
+  }
 });
 
 app.post("/api/admin/news", requireAdmin, async (req, res) => {
