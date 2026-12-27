@@ -11,3 +11,7 @@ ios/DerivedData/
 # Local marketing/work materials (not part of the app)
 Pictures for marketing/
 digital products/
+
+/android/app/google-services.json
+
+*firebase-adminsdk*.json

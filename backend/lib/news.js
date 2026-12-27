@@ -1,3 +1,4 @@
+import {androidDevice,androidSender} from "./fcm.js";
 import {appleDevice,appleSender} from "./apns.js";
 import webpush from "web-push";
 
@@ -57,14 +58,15 @@ export function newsPush(app,db,auth,requireUser,getPlan) {
   });
   app.post("/api/news/device",auth,requireUser,async(req,res)=>{
     const {endpoint,keys:deviceKeys,lang,remove}=req.body||{};
-    const ios=appleDevice(endpoint);
-    if(!ios && !validDevice({endpoint,keys:deviceKeys})) return res.sendStatus(400);
+    const mobile=appleDevice(endpoint)||androidDevice(endpoint);
+    if(!mobile && !validDevice({endpoint,keys:deviceKeys})) return res.sendStatus(400);
     const table=db.from("news_devices");
     const {error}=remove ? await table.delete().eq("endpoint",endpoint).eq("user_id",req.user.id)
-      : await table.upsert({endpoint,keys:ios?{}:deviceKeys,user_id:req.user.id,lang:/^[a-z]{2}$/.test(lang)?lang:"en"});
+      : await table.upsert({endpoint,keys:mobile?{}:deviceKeys,user_id:req.user.id,lang:/^[a-z]{2}$/.test(lang)?lang:"en"});
     res.sendStatus(error?503:204);
   });
-  return async (row,{web=true,ios=false}={})=>{
+  return async (row,{web=true,ios=false,android=false}={})=>{
+    const firebase=android?androidSender():null;
     const apple=ios?appleSender():null;
     const vapidDetails=web && {subject:"mailto:support@magicread.app",...await keys()};
     const stats={accepted:0,failed:0};
@@ -80,17 +82,19 @@ export function newsPush(app,db,auth,requireUser,getPlan) {
       for(let i=0;i<data.length;i+=10) await Promise.all(data.slice(i,i+10).map(async device=>{
         try {
           const native=appleDevice(device.endpoint);
-          if(native ? !ios : !web || !validDevice(device)) return;
+          const fcm=androidDevice(device.endpoint);
+          if(native ? !ios : fcm ? !android : !web || !validDevice(device)) return;
           if(!eligible(row,await getPlan(device.user_id))) return;
           const {title,body,cta_action}=localized(row,device.lang);
           const TTL=row.ends_at?Math.min(86400,Math.floor((Date.parse(row.ends_at)-Date.now())/1000)):86400;
           if(TTL<=0) return;
           if(native) await apple.send(device.endpoint,{title,body,cta_action},TTL);
+          else if(fcm) await firebase.send(device.endpoint,{title,body,cta_action},TTL);
           else await webpush.sendNotification({endpoint:device.endpoint,keys:device.keys},JSON.stringify({id:row.id,title,body,action:cta_action}),{vapidDetails,TTL,timeout:8000});
           stats.accepted++;
         } catch(e){
           stats.failed++;
-          if(e.statusCode===410 || (e.statusCode===404 && !appleDevice(device.endpoint)))
+          if(e.statusCode===410 || (e.statusCode===404 && validDevice(device)))
             await db.from("news_devices").delete().eq("endpoint",device.endpoint).eq("user_id",device.user_id);
         }
       }));

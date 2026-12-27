@@ -1,4 +1,5 @@
-import {testApplePush} from "./lib/appleTest.js";
+import {firebaseAuth} from "./lib/fcm.js";
+import {testApplePush,testAndroidPush} from "./lib/appleTest.js";
 import {appleAuth} from "./lib/apns.js";
 import {eligible,localized,newsPush} from "./lib/news.js";
 import { registerProDecks } from "./lib/proDecks.js";
@@ -2758,6 +2759,15 @@ app.post("/api/admin/test-ios",requireAdmin,async(req,res)=>{
   }
 });
 
+app.post("/api/admin/test-android",requireAdmin,async(req,res)=>{
+  try {
+    const result=await testAndroidPush(supabaseAdmin,req.body?.email);
+    res.status(result.accepted?200:400).json(result);
+  } catch(e) {
+    res.status(502).json({error:e.statusCode?"Firebase rejected the test (HTTP "+e.statusCode+").":"Check Render firebase.json and database connection."});
+  }
+});
+
 app.post("/api/admin/news", requireAdmin, async (req, res) => {
   const b = req.body || {};
   const clean = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -2773,6 +2783,11 @@ app.post("/api/admin/news", requireAdmin, async (req, res) => {
     ends_at: clean(b.ends_at),
   };
   if (row.ends_at && !(Date.parse(row.ends_at)>Date.now())) return res.status(400).json({error:"Choose a future end date."});
+  if (b.androidPush===true) {
+    if (!["android","all"].includes(row.platform) || row.below_version)
+      return res.status(400).json({error:"Android push requires Android or Everyone without a version filter."});
+    try { await firebaseAuth(); } catch { return res.status(503).json({error:"Check firebase.json on Render."}); }
+  }
   if (b.iosPush===true) {
     if (!["ios","all"].includes(row.platform) || row.below_version)
       return res.status(400).json({error:"iOS push requires iOS or Everyone without a version filter."});
@@ -2785,7 +2800,7 @@ app.post("/api/admin/news", requireAdmin, async (req, res) => {
   // The database checks the rest (allowed values, lengths, version format).
   const { data, error } = await supabaseAdmin.from("news").insert(row).select(newsFields).single();
   if (error) return res.status(400).json({ error: error.message });
-  const push=(b.push===true || b.iosPush===true) ? await sendNewsPush(data,{web:b.push===true,ios:b.iosPush===true}).catch(()=>({incomplete:true})) : null;
+  const push=(b.push===true || b.iosPush===true || b.androidPush===true) ? await sendNewsPush(data,{web:b.push===true,ios:b.iosPush===true,android:b.androidPush===true}).catch(()=>({incomplete:true})) : null;
   res.json({ message:data, push });
 });
 

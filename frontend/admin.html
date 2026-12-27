@@ -198,8 +198,9 @@
       <div id="dash"></div>
 
       <div class="card">
-        <h2>Test iOS push</h2>
+        <h2>Test mobile push</h2>
         <form id="iosTest" class="msg-form">
+          <label>Platform <select id="testPlatform"><option value="ios">iOS</option><option value="android">Android</option></select></label>
           <label>Your Magic Read account email <input id="iosEmail" type="email" required></label>
           <button type="submit">Send test to one device</button>
           <span role="status" id="iosStatus"></span>
@@ -261,6 +262,7 @@
             </div>
             <label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" id="msgPush"> Also send web push to opted-in browsers</label>
             <label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" id="msgIOS"> Also send iOS push to opted-in Apple devices</label>
+            <label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" id="msgAndroid"> Also send Android push to opted-in Android devices</label>
             <small>Push is immediate. Turning off the message later cannot recall it. Choose Website or Everyone without an app version filter.</small>
             <div class="msg-actions">
               <button class="primary" type="submit">Send message</button>
@@ -634,14 +636,15 @@
     $("iosTest").onsubmit=async event=>{
       event.preventDefault();
       const email=$("iosEmail").value.trim();
-      if(!confirm("Send one iOS test notification to "+email+"?")) return;
+      const platform=$("testPlatform").value;
+      if(!confirm("Send one "+platform+" test notification to "+email+"?")) return;
       const button=$("iosTest").querySelector("button");
       button.disabled=true;
       $("iosStatus").textContent="Sending…";
       try {
-        const res=await adminFetch("/api/admin/test-ios",{method:"POST",body:JSON.stringify({email})});
+        const res=await adminFetch("/api/admin/test-"+platform,{method:"POST",body:JSON.stringify({email})});
         const result=await res.json();
-        $("iosStatus").textContent=result.accepted?"Accepted by Apple. Check your device.":result.error||"Test failed.";
+        $("iosStatus").textContent=result.accepted?"Accepted by push service. Check your device.":result.error||"Test failed.";
       }catch{ $("iosStatus").textContent="Could not confirm delivery. Check server deployment."; }
       finally{button.disabled=false;}
     };
@@ -687,6 +690,7 @@
         audience: $("msgAudience").value,
         push: $("msgPush").checked,
         iosPush: $("msgIOS").checked,
+        androidPush: $("msgAndroid").checked,
         title: $("msgTitle").value,
         body: $("msgBody").value,
         cta_action: action === "link" ? url : action,
@@ -696,7 +700,7 @@
         below_version: $("msgBelow").value,
         ends_at: ends ? new Date(`${ends}T23:59:59`).toISOString() : ""
       };
-      if(!confirm([body.title,$("msgAudience").selectedOptions[0].textContent,AUDIENCE[body.platform],body.ui_lang||"All languages",body.push||body.iosPush?"Publish and send push now to "+[body.push&&"Web",body.iosPush&&"iOS"].filter(Boolean).join(" + ")+"?":"Publish in-app message?"].join("\n"))) return;
+      if(!confirm([body.title,$("msgAudience").selectedOptions[0].textContent,AUDIENCE[body.platform],body.ui_lang||"All languages",body.push||body.iosPush||body.androidPush?"Publish and send push now to "+[body.push&&"Web",body.iosPush&&"iOS",body.androidPush&&"Android"].filter(Boolean).join(" + ")+"?":"Publish in-app message?"].join("\n"))) return;
       const submit=$("msgForm").querySelector('[type="submit"]');
       submit.disabled=true;
       $("msgStatus").textContent = "Sending…";

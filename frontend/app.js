@@ -1,4 +1,4 @@
-import { setupAppleNews, setupNews, unsubscribeNews, newsLanguageChanged } from "./news-opt-in.js?v=2";
+import { setupNativeNews, setupNews, unsubscribeNews, newsLanguageChanged } from "./news-opt-in.js?v=4";
 import { writingPanel, hanSide, writingLabels } from "./writing.js?v=20261226.6";
 import { setupProDecks } from "./pro-decks.js?v=20261226.6";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
@@ -1730,8 +1730,8 @@ async function checkAuth() {
   const { data } = await supabase.auth.getSession();
 
   if (data.session) {
-    if(messagePlatform()==="ios") {
-      setupAppleNews(data.session.user.id,(path,options)=>fetchWithAuth(API_BASE+"/api/news"+path,options),showToast,runMessageAction).catch(()=>{});
+    if(["ios","android"].includes(messagePlatform())) {
+      setupNativeNews(data.session.user.id,(path,options)=>fetchWithAuth(API_BASE+"/api/news"+path,options),showToast,runMessageAction).catch(()=>{});
     }
     analyticsIdentify(data.session.user?.id);
     document.body.classList.add("is-logged-in");
